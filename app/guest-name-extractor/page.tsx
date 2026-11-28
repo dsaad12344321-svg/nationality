@@ -794,9 +794,13 @@ function extractPeople(text: string, searchTerm: string, company = "", enableSun
   // or use Dutch titles such as "de heer". Examples:
   // 1. Herr Spiegel Kevin (19.Jul.1997), 1. Solina Natalia (30),
   // 3. de heer Nabben Laurence (15.Jul.1969).
-  if (/\b(?:Voucher\s+)?Reference\s+No\.?\s*:/i.test(text) && /\bTravellers?\s*:/i.test(text)) {
-    const travellerSection = text.match(/\bTravellers?\s*:\s*\d+\s+persons?\s*([\s\S]*?)(?=\bDates\s*:|$)/i)?.[1] || "";
-    const mtsRow = /(?:^|\n)\s*\d{1,2}\s*[.)-]\s*([^\r\n(]+?)\s*\(\s*(\d{1,2}\s*[.\/-]\s*[A-Za-z]{3,9}\s*[.\/-]\s*\d{4}|\d{1,2}\s*[.\/-]\s*\d{1,2}\s*[.\/-]\s*\d{2,4}|\d{1,3})\s*\)/gim;
+  const hasMtsReference = /\b(?:Voucher\s+)?Reference\s+No\.?\s*:/i.test(text);
+  const hasMtsTravellers = /\bTravellers?\s*:\s*\d+\s+persons?\b/i.test(text);
+  if (hasMtsReference && hasMtsTravellers) {
+    const travellerSection = text.match(/\bTravellers?\s*:\s*\d+\s+persons?\s*([\s\S]*?)(?=\bDates\s*:|$)/i)?.[1] || text;
+    // PDF.js may join numbered traveller rows with spaces instead of newlines.
+    // Do not require a line boundary before the sequence number.
+    const mtsRow = /(?:^|\s)\d{1,2}\s*[.)-]\s*([^\r\n(]+?)\s*\(\s*(\d{1,2}\s*[.\/-]\s*[A-Za-z]{3,9}\s*[.\/-]\s*\d{4}|\d{1,2}\s*[.\/-]\s*\d{1,2}\s*[.\/-]\s*\d{2,4}|\d{1,3})\s*\)/gim;
     const mtsPeople = Array.from(travellerSection.matchAll(mtsRow), (match) => {
       const value = match[2].replace(/\s+/g, "");
       const isAge = /^\d{1,3}$/.test(value);
@@ -810,6 +814,23 @@ function extractPeople(text: string, searchTerm: string, company = "", enableSun
       };
     }).filter((person): person is MultipleGuest => Boolean(person));
     if (mtsPeople.length) return mtsPeople;
+
+    // Alternate MTS exports (including some Guest Voucher List PDFs) put
+    // each passenger on a plain row: "H Jeyakumar Jeyaseelan - 27.Jul.1998"
+    // or "Vera Iesanu (Age: 40)" without a leading row number.
+    const fallbackRows = travellerSection.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const fallbackPeople: MultipleGuest[] = [];
+    for (const line of fallbackRows) {
+      const match = line.match(/^(?:\d{1,2}\s*[.)-]\s*)?([\p{L}][\p{L}.'’,-]*(?:\s+[\p{L}][\p{L}.'’,-]*){1,5})\s*(?:[-–—]\s*(\d{1,2}[.\/-][A-Za-z]{3,9}[.\/-]\d{4}|\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})|\(\s*Age\s*:\s*(\d{1,3})\s*\))\s*$/i);
+      if (!match) continue;
+      const name = match[1].trim().replace(/^(?:de\s+heer|mevrouw|herr|frau|mr|mrs|ms|miss|mstr|master)\.?\s+/i, "");
+      if (!name || /^(?:travellers?|dates?|total|persons?)$/i.test(name)) continue;
+      fallbackPeople.push({
+        name: titleCaseName(name.replace(/\s+/g, " ")),
+        dob: match[3] ? "(Age: " + match[3] + ")" : (match[2] || "").replace(/[\/-]/g, "."),
+      });
+    }
+    if (fallbackPeople.length) return fallbackPeople;
   }
   const isTravelWaysReport = /travel\s*ways/i.test(company)
     || (/HOTEL\s+CONTRACT\s+EBD\s+LIST/i.test(text)
@@ -2400,9 +2421,15 @@ export default function GuestNameExtractorPage() {
           // Outlook/MSG قد يضع application/octet-stream حتى لو كان الامتداد صورة.
           // نثق بنوع MIME الصريح إذا كان مفيدًا، وإلا نستنتجه من امتداد الملف.
           const declaredMime = String(row.attachMimeTag || "").split(";")[0].trim().toLowerCase();
-          const mime = declaredMime && declaredMime !== "application/octet-stream"
-            ? declaredMime
-            : (mimeByExtension[extension] || declaredMime || "application/octet-stream");
+          // Some MSG files carry an incorrect generic/legacy MIME tag.
+          // The filename extension is authoritative for common document types.
+          const mime = extension === "pdf"
+            ? "application/pdf"
+            : extension && mimeByExtension[extension]
+              ? mimeByExtension[extension]
+              : declaredMime && declaredMime !== "application/octet-stream"
+                ? declaredMime
+                : "application/octet-stream";
           const blob = new Blob([new Uint8Array(extracted.content).buffer as ArrayBuffer], { type: mime });
           return { name, type: mime, blob, url: URL.createObjectURL(blob), size: blob.size };
         });
@@ -3422,7 +3449,19 @@ export default function GuestNameExtractorPage() {
                       ) : null}
                       <div style={{ fontSize: 12, overflowWrap: "anywhere", marginBottom: 8 }}>📎 {attachment.name}<div style={{ color: "#778399", marginTop: 3 }}>{formatSize(attachment.size)}</div></div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                        <button type="button" className="add-button" onClick={() => { setActiveAttachment(attachment); setAttachmentSearchQuery(""); setAttachmentSearchMatches([]); setAttachmentSearchStatus(""); setActiveAttachmentPage(1); setAttachmentPdfSearchTerm(""); }}>{attachment.type.startsWith("image/") ? "تكبير الصورة" : "فتح / عرض"}</button>
+                        <button type="button" className="add-button" onClick={() => {
+                          setActiveAttachment(attachment);
+                          setAttachmentSearchQuery("");
+                          setAttachmentSearchMatches([]);
+                          setAttachmentSearchStatus("");
+                          setActiveAttachmentPage(1);
+                          setAttachmentPdfSearchTerm("");
+                          // Open PDFs in a browser tab as well as in the inline preview.
+                          // This avoids embedded PDF-viewer failures in some browsers.
+                          if (attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf")) {
+                            window.open(attachment.url, "_blank");
+                          }
+                        }}>{attachment.type.startsWith("image/") ? "تكبير الصورة" : "فتح / عرض"}</button>
                         {attachment.type.startsWith("image/") && <button type="button" className="add-button" onClick={() => printMsgImage(attachment)}>طباعة الصورة</button>}
                         <button type="button" className="add-button" onClick={() => downloadMsgAttachment(attachment)}>تنزيل</button>
                       </div>
