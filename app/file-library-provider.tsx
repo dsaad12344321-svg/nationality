@@ -27,9 +27,33 @@ type FileLibraryContextValue = {
   readBytes: (kind: SharedFolderKind, entry: SharedFolderEntry) => Promise<Uint8Array>;
   getFile: (kind: SharedFolderKind, entry: SharedFolderEntry) => Promise<File>;
   getFiles: (kind: SharedFolderKind, entries?: SharedFolderEntry[]) => Promise<File[]>;
+  savePersistentFiles: (bucket: string, files: File[]) => Promise<void>;
+  loadPersistentFiles: (bucket: string) => Promise<File[]>;
+  clearPersistentFiles: (bucket: string) => Promise<void>;
 };
 const emptyFolder: FolderState = { path: "", entries: [], loading: false, loaded: false, error: "" };
 const FileLibraryContext = createContext<FileLibraryContextValue | null>(null);
+
+type StoredBrowserFile = { id: string; bucket: string; file: File; relativePath: string };
+const FILE_DB_NAME = "nationality-browser-files-v1";
+const FILE_STORE_NAME = "files";
+let fileDbPromise: Promise<IDBDatabase> | null = null;
+function openFileDatabase(): Promise<IDBDatabase> {
+  if (typeof indexedDB === "undefined") return Promise.reject(new Error("التخزين الدائم غير متاح في هذا المتصفح."));
+  if (!fileDbPromise) fileDbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(FILE_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(FILE_STORE_NAME)) {
+        const store = db.createObjectStore(FILE_STORE_NAME, { keyPath: "id" });
+        store.createIndex("bucket", "bucket", { unique: false });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("تعذر فتح قاعدة الملفات المحلية."));
+  });
+  return fileDbPromise;
+}
 
 export function FileLibraryProvider({ children }: { children: ReactNode }) {
   const [reservations, setReservations] = useState<FolderState>(emptyFolder);
@@ -40,6 +64,55 @@ export function FileLibraryProvider({ children }: { children: ReactNode }) {
   const byteCache = useRef(new Map<string, Uint8Array>());
   const cachedBytes = useRef(0);
   const maxCacheBytes = 256 * 1024 * 1024;
+  const savePersistentFiles = useCallback(async (bucket: string, files: File[]) => {
+    const db = await openFileDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(FILE_STORE_NAME, "readwrite");
+      const store = tx.objectStore(FILE_STORE_NAME);
+      const index = store.index("bucket");
+      const cursorRequest = index.openCursor(IDBKeyRange.only(bucket));
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result;
+        if (cursor) { cursor.delete(); cursor.continue(); }
+        else {
+          files.filter(file => file instanceof File).forEach((file, i) => {
+            const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+            store.put({ id: bucket + "|" + relativePath + "|" + i, bucket, file, relativePath } satisfies StoredBrowserFile);
+          });
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("تعذر حفظ الملفات في المتصفح."));
+      tx.onabort = () => reject(tx.error || new Error("تم إلغاء حفظ الملفات."));
+    });
+    try { await navigator.storage?.persist?.(); } catch { /* browser may deny persistent-storage permission */ }
+  }, []);
+
+  const loadPersistentFiles = useCallback(async (bucket: string) => {
+    const db = await openFileDatabase();
+    return new Promise<File[]>((resolve, reject) => {
+      const tx = db.transaction(FILE_STORE_NAME, "readonly");
+      const request = tx.objectStore(FILE_STORE_NAME).index("bucket").getAll(IDBKeyRange.only(bucket));
+      request.onsuccess = () => resolve((request.result as StoredBrowserFile[]).map(item => {
+        const file = item.file;
+        try { Object.defineProperty(file, "webkitRelativePath", { configurable: true, value: item.relativePath }); } catch { /* File remains readable even without relative path */ }
+        return file;
+      }));
+      request.onerror = () => reject(request.error || new Error("تعذر استعادة الملفات المحفوظة."));
+    });
+  }, []);
+
+  const clearPersistentFiles = useCallback(async (bucket: string) => {
+    const db = await openFileDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(FILE_STORE_NAME, "readwrite");
+      const request = tx.objectStore(FILE_STORE_NAME).index("bucket").openCursor(IDBKeyRange.only(bucket));
+      request.onsuccess = () => { const cursor = request.result; if (cursor) { cursor.delete(); cursor.continue(); } };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error("تعذر حذف الملفات المحفوظة."));
+    });
+  }, []);
+
   const updateFolder = useCallback((kind: SharedFolderKind, updater: (current: FolderState) => FolderState) => {
     (kind === "reservations" ? setReservations : setRegistrations)(updater);
   }, []);
@@ -53,12 +126,13 @@ export function FileLibraryProvider({ children }: { children: ReactNode }) {
       browserFiles.current.set(prefix + path, file);
       return { path, relativePath, name: file.name, size: file.size, mtimeMs: file.lastModified, rootPath: "browser-session" };
     });
+    void savePersistentFiles(kind === "reservations" ? "shared-reservations" : "shared-registration", files).catch(error => console.warn("تعذر حفظ الملفات المشتركة محليًا:", error));
     const label = files[0] && (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath
       ? (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath.split("/")[0]
       : "ملفات محددة من المتصفح";
     updateFolder(kind, () => ({ path: label, entries, loading: false, loaded: true, error: "" }));
     return entries;
-  }, [updateFolder]);
+  }, [updateFolder, savePersistentFiles]);
 
   const refreshFolder = useCallback(async (kind: SharedFolderKind, requestedPath?: string) => {
     if (!window.desktopBridge) {
@@ -136,6 +210,31 @@ export function FileLibraryProvider({ children }: { children: ReactNode }) {
   }, [reservations, registrations, getFile]);
 
   useEffect(() => {
+    if (window.desktopBridge) return;
+    let cancelled = false;
+    void Promise.all([
+      loadPersistentFiles("shared-reservations"),
+      loadPersistentFiles("shared-registration"),
+    ]).then(([reservationFiles, registrationFiles]) => {
+      if (cancelled) return;
+      for (const [kind, files] of [["reservations", reservationFiles], ["registration", registrationFiles]] as const) {
+        const prefix = kind + "|";
+        for (const key of [...browserFiles.current.keys()]) if (key.startsWith(prefix)) browserFiles.current.delete(key);
+        const entries = files.map(file => {
+          const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+          browserFiles.current.set(prefix + relativePath, file);
+          return { path: relativePath, relativePath, name: file.name, size: file.size, mtimeMs: file.lastModified, rootPath: "browser-persistent" };
+        });
+        const label = entries[0]?.relativePath.split("/")[0] || "";
+        updateFolder(kind, () => ({ path: label, entries, loading: false, loaded: true, error: "" }));
+      }
+    }).catch(error => {
+      if (!cancelled) console.warn("تعذرت استعادة الملفات المحفوظة:", error);
+    });
+    return () => { cancelled = true; };
+  }, [loadPersistentFiles, updateFolder]);
+
+  useEffect(() => {
     if (!window.desktopBridge) return;
     void Promise.all([
       refreshFolder("reservations").catch(() => []),
@@ -143,8 +242,8 @@ export function FileLibraryProvider({ children }: { children: ReactNode }) {
     ]);
   }, [refreshFolder]);
 
-  const value = useMemo(() => ({ reservations, registrations, refreshFolder, setFolderPath, setFolderFiles, readBytes, getFile, getFiles }),
-    [reservations, registrations, refreshFolder, setFolderPath, setFolderFiles, readBytes, getFile, getFiles]);
+  const value = useMemo(() => ({ reservations, registrations, refreshFolder, setFolderPath, setFolderFiles, readBytes, getFile, getFiles, savePersistentFiles, loadPersistentFiles, clearPersistentFiles }),
+    [reservations, registrations, refreshFolder, setFolderPath, setFolderFiles, readBytes, getFile, getFiles, savePersistentFiles, loadPersistentFiles, clearPersistentFiles]);
   return <FileLibraryContext.Provider value={value}>{children}</FileLibraryContext.Provider>;
 }
 export function useFileLibrary() {
