@@ -147,7 +147,7 @@ export default function RCPreview() {
 
   async function chooseFolder() {
     if (!window.desktopBridge) {
-      setMessage("ربط مجلد الملفات متاح من تطبيق سطح المكتب فقط.");
+      folderInputRef.current?.click();
       return;
     }
     try {
@@ -290,9 +290,24 @@ export default function RCPreview() {
       </div>
       <div className="upload" style={{ marginTop: 12 }}>
         <label>مجلد نماذج التسجيل PDF</label>
-        <button type="button" className="add-button" onClick={chooseFolder}>اختيار / تغيير مجلد النماذج</button>
-        {(typeof window === "undefined" || !window.desktopBridge) && <><input ref={folderInputRef} type="file" accept=".pdf,application/pdf" multiple onChange={(event) => { const files = Array.from(event.target.files || []); if (files.length) { setFolderFiles("registration", files); setResults([]); setSelected(null); setPdfData(null); setMessage("تم تحميل " + files.length + " ملفًا وحفظها في قاعدة بيانات المتصفح، وستُستعاد تلقائيًا بعد Refresh أو إعادة فتح التطبيق."); } event.target.value = ""; }} style={{ display: "none" }} /><label className="saved-hint">في المتصفح حدد ملفات Registration Card PDF من جهازك (يمكن تحديد عدة ملفات).</label></>}
-        <p className="saved-hint">{registrations.path ? registrations.path : "لم يتم ربط مجلد نماذج التسجيل بعد."}</p>
+        <button type="button" className="add-button" onClick={chooseFolder}>{typeof window !== "undefined" && !window.desktopBridge ? "اختيار / تغيير مجلد النماذج من المتصفح" : "اختيار / تغيير مجلد النماذج"}</button>
+        {(typeof window === "undefined" || !window.desktopBridge) && <>
+          <input ref={folderInputRef} type="file" accept=".pdf,application/pdf" multiple {...({ webkitdirectory: "", directory: "" } as Record<string, string>)} onChange={(event) => {
+            const files = Array.from(event.target.files || []).filter(file => file.name.toLowerCase().endsWith(".pdf"));
+            if (files.length) {
+              setFolderFiles("registration", files);
+              setResults([]);
+              setSelected(null);
+              setPdfData(null);
+              setMessage("تم حفظ " + files.length + " ملف PDF من المجلد في التخزين المحلي للمتصفح. ستُستعاد الملفات تلقائيًا بعد Refresh أو إعادة فتح التطبيق.");
+            } else if (event.target.files?.length) {
+              setMessage("لم يتم العثور على ملفات PDF داخل المجلد المحدد.");
+            }
+            event.target.value = "";
+          }} style={{ display: "none" }} />
+          <label className="saved-hint">في المتصفح يمكنك اختيار مجلد Registration Card كاملًا. سيتم حفظ ملفات PDF داخله محليًا واستعادتها تلقائيًا بعد تحديث الصفحة أو إعادة فتح الموقع.</label>
+        </>}
+        <p className="saved-hint">{registrations.path ? registrations.path : "لم يتم اختيار مجلد نماذج التسجيل بعد."}</p>
         <p className="saved-hint">{registrations.loading ? "جارٍ فهرسة الملفات..." : "ملفات PDF في الفهرس: " + pdfEntries.length}</p>
         <button type="button" className="add-button" disabled={registrations.loading || !registrations.path || typeof window === "undefined" || !window.desktopBridge} onClick={() => void refreshFolder("registration").then(() => setMessage("تم تحديث فهرس ملفات PDF.")).catch(() => setMessage("تعذر تحديث الفهرس."))}>تحديث الفهرس</button>
       </div>
