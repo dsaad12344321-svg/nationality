@@ -1770,6 +1770,9 @@ function buildMultipleCards(searchQuery: string, files: IndexedFile[], arrivals:
       || (/[a-z\p{L}]/iu.test(term) && normalize(item.name).includes(normalize(term)))
     ) || null;
     const targetName = arrival?.name || term;
+    // The arrival report is authoritative for the supplier. A booking stored
+    // under a folder named "MTS" can still belong to Biblio (or another operator).
+    const arrivalIsMts = !arrival?.company || normalizeCompanyKey(arrival.company) === "mts";
     // An arrival-report confirmation number may differ from the MTS voucher reference. When the query resolves to an arrival row, match the voucher using the guest name from arr.pdf.
     const queryIsBookingNumber = !arrival && /^\d{5,12}$/.test(compact);
     let file: IndexedFile | null = null;
@@ -1780,13 +1783,15 @@ function buildMultipleCards(searchQuery: string, files: IndexedFile[], arrivals:
     // MTS priority: first find the exact numeric example.msg by matching
     // the arrival-report guest name. Only if no numeric MSG matches do we
     // search Guest Voucher PDFs / PDFs embedded in Outlook messages.
-    const matchedMessage = !queryIsBookingNumber
-      ? mtsMessages.find((candidate) =>
-          arrivalNameMatchesText(targetName, searchableText.get(candidate.id) || ""),
-        )
-      : mtsMessages.find((candidate) =>
-          candidate.name.replace(/\.msg$/i, "") === compact,
-        );
+    const matchedMessage = arrivalIsMts
+      ? (!queryIsBookingNumber
+          ? mtsMessages.find((candidate) =>
+              arrivalNameMatchesText(targetName, searchableText.get(candidate.id) || ""),
+            )
+          : mtsMessages.find((candidate) =>
+              candidate.name.replace(/\.msg$/i, "") === compact,
+            ))
+      : undefined;
 
     if (matchedMessage) {
       file = matchedMessage;
@@ -1860,14 +1865,16 @@ function buildMultipleCards(searchQuery: string, files: IndexedFile[], arrivals:
     }
 
     // Preserve the existing SUN and other supplier search routes.
-    const hasMtsNameMatch = mtsFiles.some((candidate) =>
+    const hasMtsNameMatch = arrivalIsMts && mtsFiles.some((candidate) =>
       arrival
         ? arrivalNameMatchesText(targetName, searchableText.get(candidate.id) || "")
         : matchesSearchText(searchableText.get(candidate.id) || "", term),
     );
-    if (!file && !hasMtsNameMatch) {
+    if (!file && (!hasMtsNameMatch || !arrivalIsMts)) {
       const matchingFiles = files.filter((candidate) => {
-        if (isMtsIndexedFile(candidate)) return false;
+        // For a non-MTS arrival, search all files by guest name even if the
+        // directory metadata says MTS; the arrival supplier wins over folder name.
+        if (arrivalIsMts && isMtsIndexedFile(candidate)) return false;
         const text = searchableText.get(candidate.id) || "";
         return arrival ? arrivalNameMatchesText(targetName, text) : matchesSearchText(text, term);
       });
@@ -1904,7 +1911,10 @@ function buildMultipleCards(searchQuery: string, files: IndexedFile[], arrivals:
         // filter; extract the complete guest list from the matched booking.
         const fileCode = file.name.replace(/\.(?:msg|pdf)$/i, "").toLowerCase();
         const queryIdentifiesFilename = fileCode === compact.toLowerCase();
-        people = extractPeopleForMultipleView(file, queryIdentifiesFilename ? "" : targetName, true);
+        const parserFile = arrival?.company && !arrivalIsMts
+          ? { ...file, company: arrival.company }
+          : file;
+        people = extractPeopleForMultipleView(parserFile, queryIdentifiesFilename ? "" : targetName, true);
       }
     }
 
@@ -1982,6 +1992,9 @@ export default function GuestNameExtractorPage() {
   const [capitalizerText, setCapitalizerText] = useState("");
   const [capitalizerPosition, setCapitalizerPosition] = useState({ x: 24, y: 110 });
   const capitalizerDrag = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
+  const reservationCardRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const returnToReservationCardRef = useRef<string | null>(null);
+  const previewSectionRef = useRef<HTMLElement | null>(null);
 
   const [msgPreview, setMsgPreview] = useState<MsgPreviewData | null>(null);
   const [msgPreviewError, setMsgPreviewError] = useState("");
@@ -2581,10 +2594,29 @@ export default function GuestNameExtractorPage() {
     }
   }
 
-  function openMtsVoucher(item: SearchResult) {
+  function openMtsVoucher(item: SearchResult, cardKey: string) {
+    returnToReservationCardRef.current = cardKey;
     setAutoOpenMtsVoucher(item.extension.toLowerCase() === "msg");
     openPreview(item);
   }
+
+  function closeDocumentPreview() {
+    setSelected(null);
+    setActiveAttachment(null);
+  }
+
+  useEffect(() => {
+    if (selected) {
+      previewSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    const cardKey = returnToReservationCardRef.current;
+    if (!cardKey) return;
+    returnToReservationCardRef.current = null;
+    requestAnimationFrame(() => {
+      reservationCardRefs.current.get(cardKey)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, [selected]);
 
   function printMtsVoucher(item: IndexedFile, defaultPageNumber = 1) {
     setMtsPrintRequest({ item, pageInput: String(defaultPageNumber) });
@@ -3249,7 +3281,12 @@ export default function GuestNameExtractorPage() {
           {multipleCards.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,390px),1fr))", gap: 12, marginTop: 14 }}>
             {multipleCards.map((card) => {
               const isGreen = greenCards.includes(card.key);
-              return <article key={card.key} className="folder-result" style={{
+              const cardIsMts = isMtsIndexedFile(card.file)
+                && (!card.arrival?.company || normalizeCompanyKey(card.arrival.company) === "mts");
+              return <article key={card.key} ref={(element) => {
+                if (element) reservationCardRefs.current.set(card.key, element);
+                else reservationCardRefs.current.delete(card.key);
+              }} className="folder-result" style={{
                 minWidth: 0, background: isGreen ? "#e8f5e9" : undefined,
                 border: isGreen ? "1px solid #81c784" : undefined
               }}>
@@ -3264,14 +3301,14 @@ export default function GuestNameExtractorPage() {
                   : <p className="muted">بحث: {card.term} · لم يتم العثور على سجل مطابق في arr.pdf</p>}
                 {card.file ? <>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
-                    {isMtsIndexedFile(card.file) ? <>
+                    {cardIsMts ? <>
                       {card.file.extension.toLowerCase() === "msg" && <button type="button" className="add-button" onClick={() => void openMtsOutlookFile(card.file!)}>فتح ملف Outlook</button>}
                       <button type="button" className="add-button" onClick={() => {
                         if (!card.voucherFile) {
                           window.alert("لم يتم العثور على Guest Voucher مرتبط بهذا الحجز. تأكد من وجود ملف Guest Voucher List داخل مجلد الحجوزات وأنه مفهرس.");
                           return;
                         }
-                        openMtsVoucher({ ...card.voucherFile, matchedPages: [card.voucherPageNumber || 1] });
+                        openMtsVoucher({ ...card.voucherFile, matchedPages: [card.voucherPageNumber || 1] }, card.key);
                       }}>Guest Voucher — معاينة</button>
                       <button type="button" className="add-button" onClick={() => {
                         if (!card.voucherFile) {
@@ -3401,7 +3438,7 @@ export default function GuestNameExtractorPage() {
         </div>
       </section>}
 
-      {selected && <section className="panel" aria-label="معاينة المستند">
+      {selected && <section ref={previewSectionRef} className="panel" aria-label="معاينة المستند" style={{ scrollMarginTop: 18 }}>
         <div className="section-heading">
           <div><h2>4. معاينة المستند واستخراج البيانات</h2>
             <p className="muted">{selected.name} · {selected.company}</p></div>
@@ -3412,7 +3449,7 @@ export default function GuestNameExtractorPage() {
               <button type="button" className="add-button" onClick={printVoucher} disabled={!msgPreview?.attachments.some((attachment) => attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf"))}>معاينة / طباعة الفاوتشر</button>
             </> : selected.extension === "pdf" ? <button type="button" className="add-button" onClick={printVoucher}>معاينة / طباعة الفاوتشر</button> : null}
             <button type="button" className="add-button" onClick={() => void copyPageDiagnostics()}>نسخ بيانات الصفحة للتشخيص</button>
-            <button type="button" className="add-button" onClick={() => setSelected(null)}>إغلاق المعاينة</button>
+            <button type="button" className="add-button" onClick={closeDocumentPreview}>إغلاق المعاينة</button>
           </div>
         </div>
         {selected.extension === "pdf" && <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0" }}>
