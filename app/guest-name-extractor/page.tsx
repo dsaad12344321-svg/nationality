@@ -1662,9 +1662,14 @@ function getMtsIndexedText(file: IndexedFile) {
 }
 
 function isMtsVoucherAttachment(attachment: { name: string; pages: string[] }) {
+  // MTS vouchers may be named "Guest Voucher", but some exports use a
+  // generic PDF filename. The voucher's own reference/travellers fields are
+  // the reliable fallback for both standalone PDFs and Outlook attachments.
   return /guest\s*voucher/i.test(attachment.name)
-    || attachment.pages.some((page) => /\bVoucher\s+Reference\s+No\.?\s*:/i.test(page)
-      && /\bTravellers\s*:/i.test(page));
+    || attachment.pages.some((page) =>
+      /\b(?:Voucher\s+)?Reference\s+No\.?\s*:/i.test(page)
+      && /\bTravellers?\s*:\s*\d+\s+persons?\b/i.test(page),
+    );
 }
 
 function getMtsVoucherCandidates(files: IndexedFile[]) {
@@ -1679,8 +1684,9 @@ function getMtsVoucherCandidates(files: IndexedFile[]) {
           candidates.push({ file, pages: indexedPages.map((entry) => entry.page), pageNumbers: indexedPages.map((entry) => entry.pageNumber) });
         }
       }
-    } else if (file.extension.toLowerCase() === "pdf" && /guest\s*voucher/i.test(file.name)) {
+    } else if (file.extension.toLowerCase() === "pdf") {
       const sourcePages = file.visualPages?.length ? file.visualPages : file.pages;
+      if (!isMtsVoucherAttachment({ name: file.name, pages: sourcePages })) return candidates;
       const indexedPages = sourcePages
         .map((page, index) => ({ page, pageNumber: index + 1 }))
         .filter((entry) => entry.page.trim());
@@ -1965,7 +1971,16 @@ export default function GuestNameExtractorPage() {
 
   useEffect(() => {
     if (!autoOpenMtsVoucher || !selected || !isMtsIndexedFile(selected) || !msgPreview) return;
-    const voucher = msgPreview.attachments.find((attachment) => /guest\s*voucher/i.test(attachment.name) && (attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf")));
+    const indexedVoucherNames = new Set(
+      (selected.attachmentPages || [])
+        .filter(isMtsVoucherAttachment)
+        .map((attachment) => attachment.name.trim().toLowerCase()),
+    );
+    const voucher = msgPreview.attachments.find((attachment) =>
+      (attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf"))
+      && (/guest\s*voucher/i.test(attachment.name)
+        || indexedVoucherNames.has(attachment.name.trim().toLowerCase())),
+    );
     setAutoOpenMtsVoucher(false);
     if (voucher) {
       setActiveAttachment(voucher);
@@ -3181,7 +3196,11 @@ export default function GuestNameExtractorPage() {
                       <button type="button" className="add-button" onClick={() => openPreviewWithCapitalizer({ ...card.file!, matchedPages: [1] })}>معاينة واستخراج</button>
                     </>}
                   </div>
-                  <p className="folder-path" dir="ltr">{card.file.path}</p>
+                  <p className="folder-path" dir="ltr">
+                    {window.desktopBridge && nativeFolderPath && !/^(?:[a-z]:[\\/]|\\\\)/i.test(card.file.path)
+                      ? nativeFolderPath.replace(/[\\/]+$/, "") + "\\" + card.file.path.replace(/[\\/]+/g, "\\")
+                      : card.file.path}
+                  </p>
                   <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: "rgba(255,255,255,.72)", border: "1px solid #dbe4ef" }}>
                     <strong style={{ display: "block", marginBottom: 7 }}>الأسماء المستخرجة تلقائياً: {card.people.length}</strong>
                     {card.people.length
