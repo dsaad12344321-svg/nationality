@@ -2870,9 +2870,13 @@ export default function GuestNameExtractorPage() {
 
     // For MSG bookings, use the actual PDF attachment rather than printing
     // the Outlook message body. For direct PDF bookings, use the selected file.
+    const pdfAttachments = msgPreview?.attachments.filter((attachment) =>
+      attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf")) || [];
     const voucher = selected.extension === "msg"
-      ? msgPreview?.attachments.find((attachment) =>
-          attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf"))
+      ? (isMtsIndexedFile(selected)
+          ? pdfAttachments.find((attachment) => /guest\\s*voucher/i.test(attachment.name))
+            || pdfAttachments[0]
+          : pdfAttachments[0])
       : selected.extension === "pdf"
         ? { blob: selected.file, name: selected.name }
         : undefined;
