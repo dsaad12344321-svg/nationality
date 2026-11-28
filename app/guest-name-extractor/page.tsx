@@ -2919,7 +2919,7 @@ export default function GuestNameExtractorPage() {
         <body>
           <header>
             <strong id="title">معاينة الفاوتشر</strong>
-            <button type="button" onclick="window.print()">معاينة / طباعة الفاوتشر</button>
+            <button type="button" onclick="window.print()">طباعة الفاوتشر</button>
           </header>
           <div id="status">جارٍ تحميل الفاوتشر وتجهيز المعاينة...</div>
           <main id="pages"></main>
