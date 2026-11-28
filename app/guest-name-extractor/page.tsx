@@ -2865,46 +2865,100 @@ export default function GuestNameExtractorPage() {
     printWindow.document.close();
   }
 
-  function printVoucher() {
+  async function printVoucher() {
     if (!selected) return;
-    // Outlook MSG bookings: print the PDF voucher attached to the email,
-    // never the email body. Direct PDF bookings: print the selected PDF itself.
+
+    // For MSG bookings, use the actual PDF attachment rather than printing
+    // the Outlook message body. For direct PDF bookings, use the selected file.
     const voucher = selected.extension === "msg"
       ? msgPreview?.attachments.find((attachment) =>
           attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf"))
       : selected.extension === "pdf"
-        ? { blob: selected.file }
+        ? { blob: selected.file, name: selected.name }
         : undefined;
 
     if (!voucher) {
       window.alert(selected.extension === "msg"
-        ? "لا يوجد ملف PDF مرفق بهذه الرسالة. لا يمكن طباعة الفاوتشر."
-        : "الطباعة متاحة لملفات PDF فقط.");
+        ? "لا يوجد ملف PDF مرفق بهذه الرسالة. لا يمكن معاينة الفاوتشر أو طباعته."
+        : "المعاينة والطباعة متاحتان لملفات PDF فقط.");
       return;
     }
 
-    const url = URL.createObjectURL(voucher.blob);
-    const printWindow = window.open(url, "_blank");
-    if (!printWindow) {
-      URL.revokeObjectURL(url);
-      window.alert("يرجى السماح بالنوافذ المنبثقة حتى تتمكن من طباعة الفاوتشر.");
+    // Open synchronously during the click. This avoids popup blockers while
+    // PDF.js reads and renders the document asynchronously.
+    const previewWindow = window.open("", "_blank");
+    if (!previewWindow) {
+      window.alert("يرجى السماح بالنوافذ المنبثقة لفتح معاينة الفاوتشر.");
       return;
     }
-    const timer = window.setInterval(() => {
-      try {
-        if (printWindow.document.readyState === "complete") {
-          window.clearInterval(timer);
-          printWindow.focus();
-          printWindow.print();
-        }
-      } catch {
-        // The browser's built-in PDF viewer may block document access.
-        // It still opens the exact voucher PDF for printing from its toolbar.
-        window.clearInterval(timer);
+    previewWindow.document.open();
+    previewWindow.document.write(`<!doctype html>
+      <html lang="ar" dir="rtl">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>معاينة الفاوتشر</title>
+          <style>
+            * { box-sizing: border-box; }
+            body { margin: 0; padding: 20px; background: #eef2f7; color: #172033; font-family: Arial, sans-serif; }
+            header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin: -20px -20px 20px; background: #fff; box-shadow: 0 2px 8px #0001; }
+            button { border: 0; border-radius: 8px; padding: 10px 18px; color: #fff; background: #1769aa; font-size: 15px; font-weight: 700; cursor: pointer; }
+            #pages { display: grid; gap: 18px; justify-content: center; }
+            .page { display: block; width: min(100%, 900px); height: auto; margin: 0 auto; background: #fff; box-shadow: 0 2px 12px #0002; }
+            #status { padding: 24px; text-align: center; }
+            @page { size: auto; margin: 8mm; }
+            @media print {
+              body { padding: 0; background: #fff; }
+              header, #status { display: none !important; }
+              #pages { display: block; }
+              .page { width: 100%; max-width: none; margin: 0 auto; box-shadow: none; break-after: page; page-break-after: always; }
+              .page:last-child { break-after: auto; page-break-after: auto; }
+            }
+          </style>
+        </head>
+        <body>
+          <header>
+            <strong id="title">معاينة الفاوتشر</strong>
+            <button type="button" onclick="window.print()">طباعة الفاوتشر</button>
+          </header>
+          <div id="status">جارٍ تحميل الفاوتشر وتجهيز المعاينة...</div>
+          <main id="pages"></main>
+        </body>
+      </html>`);
+    previewWindow.document.close();
+
+    try {
+      const pdfjs = await import("pdfjs-dist");
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await voucher.blob.arrayBuffer()) }).promise;
+      const pages = previewWindow.document.getElementById("pages");
+      const status = previewWindow.document.getElementById("status");
+      const title = previewWindow.document.getElementById("title");
+      if (!pages || !status || !title) throw new Error("تعذر إنشاء مساحة معاينة الفاوتشر.");
+
+      const voucherName = "name" in voucher && voucher.name ? voucher.name : selected.name;
+      title.textContent = voucherName + " — " + pdf.numPages + " صفحة";
+      previewWindow.document.title = voucherName;
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        const page = await pdf.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = previewWindow.document.createElement("canvas");
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("تعذر تجهيز الصفحة رقم " + pageNumber + ".");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        await page.render({ canvasContext: context, viewport, canvas } as Parameters<typeof page.render>[0]).promise;
+        const image = previewWindow.document.createElement("img");
+        image.className = "page";
+        image.alt = "صفحة " + pageNumber;
+        image.src = canvas.toDataURL("image/jpeg", 0.92);
+        pages.appendChild(image);
       }
-    }, 700);
-    window.setTimeout(() => window.clearInterval(timer), 15000);
-    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      status.remove();
+    } catch (error) {
+      previewWindow.close();
+      window.alert(error instanceof Error ? error.message : "حدث خطأ أثناء تجهيز معاينة الفاوتشر.");
+    }
   }
 
   async function copyGuestDetails(person: { name: string; dob: string }) {
