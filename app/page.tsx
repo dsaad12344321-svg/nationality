@@ -16,7 +16,7 @@ const ACTIVE_TOOL_STORAGE_KEY = "nationality-report-active-tool-v1";
 const COUNTRIES = [["ES","إسبانيا"],["DE","ألمانيا"],["GB","بريطانيا"],["US","الولايات المتحدة"],["UA","أوكرانيا"],["RU","روسيا"],["BE","بلجيكا"],["PL","بولندا"],["CN","الصين"],["FR","فرنسا"],["IT","إيطاليا"],["IN","الهند"],["JP","اليابان"],["HR","كرواتيا"],["PK","باكستان"],["IR","إيران"],["IL","إسرائيل"],["SA","السعودية"],["IQ","العراق"],["LY","ليبيا"],["SD","السودان"],["PS","فلسطين"],["JO","الأردن"],["MA","المغرب"],["DZ","الجزائر"],["TN","تونس"],["MR","موريتانيا"],["BH","البحرين"],["EG","مصر"],["AE","الإمارات"],["KW","الكويت"],["QA","قطر"],["OM","عُمان"],["YE","اليمن"],["SY","سوريا"],["LB","لبنان"],["NL","هولندا"],["AT","النمسا"],["CH","سويسرا"],["SE","السويد"],["NO","النرويج"],["DK","الدنمارك"],["FI","فنلندا"],["CZ","التشيك"],["SK","سلوفاكيا"],["HU","المجر"],["RO","رومانيا"],["BG","بلغاريا"],["GR","اليونان"],["TR","تركيا"],["CA","كندا"],["AU","أستراليا"],["BR","البرازيل"],["MX","المكسيك"],["ZA","جنوب أفريقيا"]] as const;
 
 export default function Home() {
-  const { reservations: sharedReservations, registrations: sharedRegistrations, refreshFolder: refreshSharedFolder } = useFileLibrary();
+  const { reservations: sharedReservations, registrations: sharedRegistrations, refreshFolder: refreshSharedFolder, savePersistentFiles, loadPersistentFiles } = useFileLibrary();
   const [natFile, setNatFile] = useState<File | null>(null);
   const [manFile, setManFile] = useState<File | null>(null);
   const [roomInhFile, setRoomInhFile] = useState<File | null>(null);
@@ -74,6 +74,64 @@ export default function Home() {
   const [rcBusy, setRcBusy] = useState(false);
   const [rcMessage, setRcMessage] = useState("");
   const [rcFolderPath, setRcFolderPath] = useState("");
+  const [filePersistenceReady, setFilePersistenceReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const buckets = [
+      "home-room-inh", "home-nationality", "home-man", "home-manager-towel",
+      "home-manager-inh", "home-manager-nationality", "home-towel", "home-inh",
+      "home-profile", "home-nationality-missing", "home-rc-res", "home-rc-pdfs",
+      "home-journal", "home-fixed-charge",
+    ];
+    void Promise.all(buckets.map(bucket => loadPersistentFiles(bucket))).then(saved => {
+      if (cancelled) return;
+      const files = Object.fromEntries(buckets.map((bucket, index) => [bucket, saved[index]])) as Record<string, File[]>;
+      setRoomInhFile(files["home-room-inh"][0] || null);
+      setNatFile(files["home-nationality"][0] || null);
+      setManFile(files["home-man"][0] || null);
+      setManagerTowelFile(files["home-manager-towel"][0] || null);
+      setManagerInhFile(files["home-manager-inh"][0] || null);
+      setManagerNationalityFile(files["home-manager-nationality"][0] || null);
+      setTowelFile(files["home-towel"][0] || null);
+      setInhFile(files["home-inh"][0] || null);
+      setProfileFile(files["home-profile"][0] || null);
+      setNationalityMissingFile(files["home-nationality-missing"][0] || null);
+      setRcResFile(files["home-rc-res"][0] || null);
+      setRcPdfFiles(files["home-rc-pdfs"] || []);
+      setJournalFile(files["home-journal"][0] || null);
+      setFixedChargeFile(files["home-fixed-charge"][0] || null);
+      setFilePersistenceReady(true);
+    }).catch(error => {
+      console.warn("تعذرت استعادة الملفات المرفوعة:", error);
+      if (!cancelled) setFilePersistenceReady(true);
+    });
+    return () => { cancelled = true; };
+  }, [loadPersistentFiles]);
+
+  useEffect(() => {
+    if (!filePersistenceReady) return;
+    const buckets: [string, File[]][] = [
+      ["home-room-inh", roomInhFile ? [roomInhFile] : []],
+      ["home-nationality", natFile ? [natFile] : []],
+      ["home-man", manFile ? [manFile] : []],
+      ["home-manager-towel", managerTowelFile ? [managerTowelFile] : []],
+      ["home-manager-inh", managerInhFile ? [managerInhFile] : []],
+      ["home-manager-nationality", managerNationalityFile ? [managerNationalityFile] : []],
+      ["home-towel", towelFile ? [towelFile] : []],
+      ["home-inh", inhFile ? [inhFile] : []],
+      ["home-profile", profileFile ? [profileFile] : []],
+      ["home-nationality-missing", nationalityMissingFile ? [nationalityMissingFile] : []],
+      ["home-rc-res", rcResFile ? [rcResFile] : []],
+      ["home-rc-pdfs", rcPdfFiles],
+      ["home-journal", journalFile ? [journalFile] : []],
+      ["home-fixed-charge", fixedChargeFile ? [fixedChargeFile] : []],
+    ];
+    void Promise.all(buckets.map(([bucket, files]) => savePersistentFiles(bucket, files)))
+      .catch(error => console.warn("تعذر حفظ الملفات المرفوعة:", error));
+  }, [filePersistenceReady, roomInhFile, natFile, manFile, managerTowelFile, managerInhFile,
+    managerNationalityFile, towelFile, inhFile, profileFile, nationalityMissingFile,
+    rcResFile, rcPdfFiles, journalFile, fixedChargeFile, savePersistentFiles]);
 
   useEffect(() => {
     if (activeTool !== "rc-missing" || !window.desktopBridge) return;
