@@ -1673,7 +1673,12 @@ function isMtsVoucherAttachment(attachment: { name: string; pages: string[] }) {
 }
 
 function getMtsVoucherCandidates(files: IndexedFile[]) {
-  return files.filter(isMtsIndexedFile).flatMap((file) => {
+  // A separate MTS voucher message/PDF may not inherit the supplier name
+  // from its folder during browser indexing. Its explicit filename is enough
+  // to include it as a voucher candidate.
+  return files.filter((file) =>
+    isMtsIndexedFile(file) || /guest\\s*voucher/i.test(file.name),
+  ).flatMap((file) => {
     const candidates: { file: IndexedFile; pages: string[]; pageNumbers: number[] }[] = [];
     if (file.extension.toLowerCase() === "msg") {
       for (const attachment of file.attachmentPages || []) {
@@ -3169,8 +3174,20 @@ export default function GuestNameExtractorPage() {
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
                     {isMtsIndexedFile(card.file) ? <>
                       {card.file.extension.toLowerCase() === "msg" && <button type="button" className="add-button" onClick={() => void openMtsOutlookFile(card.file!)}>فتح ملف Outlook</button>}
-                      <button type="button" className="add-button" onClick={() => openMtsVoucher({ ...(card.voucherFile || card.file)!, matchedPages: [1] })}>استعراض الفاوتشر</button>
-                      <button type="button" className="add-button" onClick={() => void printMtsVoucher((card.voucherFile || card.file)!, card.voucherPageNumber || 1)}>طباعة الفاوتشر</button>
+                      <button type="button" className="add-button" onClick={() => {
+                        if (!card.voucherFile) {
+                          window.alert("لم يتم العثور على Guest Voucher مرتبط بهذا الحجز. تأكد من وجود ملف Guest Voucher List داخل مجلد الحجوزات وأنه مفهرس.");
+                          return;
+                        }
+                        openMtsVoucher({ ...card.voucherFile, matchedPages: [card.voucherPageNumber || 1] });
+                      }}>Guest Voucher — معاينة</button>
+                      <button type="button" className="add-button" onClick={() => {
+                        if (!card.voucherFile) {
+                          window.alert("لم يتم العثور على Guest Voucher مرتبط بهذا الحجز.");
+                          return;
+                        }
+                        void printMtsVoucher(card.voucherFile, card.voucherPageNumber || 1);
+                      }}>طباعة Guest Voucher</button>
                     </> : isFunSunIndexedFile(card.file) && card.file.extension.toLowerCase() === "pdf" ? <>
                       <button type="button" className="add-button" onClick={() => {
                         const pageNumber = findFunSunVoucherPage(card.file!, card.term, card.arrival?.name || "");
