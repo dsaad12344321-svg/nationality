@@ -1677,7 +1677,7 @@ function getMtsVoucherCandidates(files: IndexedFile[]) {
   // from its folder during browser indexing. Its explicit filename is enough
   // to include it as a voucher candidate.
   return files.filter((file) =>
-    isMtsIndexedFile(file) || /guest\\s*voucher/i.test(file.name),
+    isMtsIndexedFile(file) || /guest\s*voucher/i.test(file.name),
   ).flatMap((file) => {
     const candidates: { file: IndexedFile; pages: string[]; pageNumbers: number[] }[] = [];
     if (file.extension.toLowerCase() === "msg") {
