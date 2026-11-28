@@ -1953,7 +1953,7 @@ function buildMultipleCards(searchQuery: string, files: IndexedFile[], arrivals:
 }
 
 export default function GuestNameExtractorPage() {
-  const { setFolderPath: saveSharedFolder, getFile: getSharedFile } = useFileLibrary();
+  const { setFolderPath: saveSharedFolder, getFile: getSharedFile, savePersistentFiles, loadPersistentFiles } = useFileLibrary();
   const [files, setFiles] = useState<IndexedFile[]>([]);
   const [query, setQuery] = useState("");
   const [multipleSearchQuery, setMultipleSearchQuery] = useState("");
@@ -1968,6 +1968,17 @@ export default function GuestNameExtractorPage() {
   const [multipleSort, setMultipleSort] = useState<"input" | "company" | "room">("input");
   const [multipleCopyStatus, setMultipleCopyStatus] = useState("");
   const [greenCards, setGreenCards] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (window.desktopBridge) return;
+    let cancelled = false;
+    void loadPersistentFiles("guest-extractor-folder").then(savedFiles => {
+      if (!cancelled && savedFiles.length) void scanFolder(savedFiles, false);
+    }).catch(error => {
+      if (!cancelled) setStorageMessage(error instanceof Error ? error.message : "تعذرت استعادة ملفات المجلد المحفوظة.");
+    });
+    return () => { cancelled = true; };
+  }, [loadPersistentFiles]);
 
   useEffect(() => {
     try {
@@ -2262,6 +2273,7 @@ export default function GuestNameExtractorPage() {
     setArrivalBusy(true);
     setArrivalStatus("جارٍ قراءة تقرير الوصول محلياً...");
     try {
+      await savePersistentFiles("guest-arrival-report", [file]);
       const parsed = await extractArrivalReport(file);
       if (!parsed.length) {
         setArrivalStatus("لم يتم العثور على سجلات وصول قابلة للقراءة. تأكد من أن التقرير يحتوي على أعمدة Room No. وName وConf No. وArr. Time.");
@@ -2285,9 +2297,16 @@ export default function GuestNameExtractorPage() {
     setArrivalStatus("تم حذف بيانات تقرير الوصول المحفوظة من المتصفح.");
   }
 
-  async function scanFolder(selectedFiles: FileList | null) {
+  async function scanFolder(selectedFiles: FileList | File[] | null, persist = true) {
     if (!selectedFiles?.length) return;
     const allFiles = Array.from(selectedFiles);
+    if (persist && !window.desktopBridge) {
+      try {
+        await savePersistentFiles("guest-extractor-folder", allFiles);
+      } catch (storageError) {
+        setStorageMessage(storageError instanceof Error ? storageError.message : "تعذر حفظ الملفات في مساحة المتصفح.");
+      }
+    }
     const root = allFiles[0].webkitRelativePath?.split("/")[0] || "المجلد المحدد";
     const readable = allFiles.filter((file) => SUPPORTED.has(file.name.split(".").pop()?.toLowerCase() || ""));
     setBusy(true); setError(""); setWarnings([]); setFiles([]); setQuery(""); setSelected(null);
@@ -2309,7 +2328,7 @@ export default function GuestNameExtractorPage() {
       }
       setProgress({ done: index + 1, total: readable.length });
     }
-    setStorageMessage(`تمت قراءة ${indexed.length.toLocaleString("en-US")} ملف لهذه الجلسة فقط. لا يتم حفظ الملفات أو إنشاء قاعدة بيانات.`);
+    setStorageMessage(`تمت قراءة ${indexed.length.toLocaleString("en-US")} ملف. ${window.desktopBridge ? "الملفات مرتبطة بمجلد Windows." : "تم حفظ الملفات في قاعدة بيانات المتصفح لاستعادتها بعد إغلاق الصفحة أو المتصفح."}`);
     setFiles(indexed); setWarnings(failed); setBusy(false);
     if (!readable.length) setError("لم أجد ملفات مدعومة داخل المجلد. الملفات المدعومة: PDF وWord DOCX وOutlook MSG وTXT وCSV وXML.");
     else if (!indexed.length) setError("تعذرت قراءة الملفات المحددة. تحقق من سلامة الملفات ثم حاول مرة أخرى.");
