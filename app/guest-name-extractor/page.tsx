@@ -2919,7 +2919,7 @@ export default function GuestNameExtractorPage() {
         <body>
           <header>
             <strong id="title">معاينة الفاوتشر</strong>
-            <button type="button" onclick="window.print()">طباعة الفاوتشر</button>
+            <button type="button" onclick="window.print()">معاينة / طباعة الفاوتشر</button>
           </header>
           <div id="status">جارٍ تحميل الفاوتشر وتجهيز المعاينة...</div>
           <main id="pages"></main>
@@ -3377,8 +3377,8 @@ export default function GuestNameExtractorPage() {
             {selected.extension === "msg" ? <>
               <button type="button" className="add-button" onClick={openOriginalMsgInOutlook}>فتح في Outlook</button>
               <button type="button" className="add-button" onClick={downloadOriginalMsg}>تنزيل الملف الأصلي</button>
-              <button type="button" className="add-button" onClick={printVoucher} disabled={!msgPreview?.attachments.some((attachment) => attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf"))}>طباعة الفاوتشر</button>
-            </> : selected.extension === "pdf" ? <button type="button" className="add-button" onClick={printVoucher}>طباعة الفاوتشر</button> : null}
+              <button type="button" className="add-button" onClick={printVoucher} disabled={!msgPreview?.attachments.some((attachment) => attachment.type === "application/pdf" || attachment.name.toLowerCase().endsWith(".pdf"))}>معاينة / طباعة الفاوتشر</button>
+            </> : selected.extension === "pdf" ? <button type="button" className="add-button" onClick={printVoucher}>معاينة / طباعة الفاوتشر</button> : null}
             <button type="button" className="add-button" onClick={() => void copyPageDiagnostics()}>نسخ بيانات الصفحة للتشخيص</button>
             <button type="button" className="add-button" onClick={() => setSelected(null)}>إغلاق المعاينة</button>
           </div>
