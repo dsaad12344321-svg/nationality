@@ -1995,6 +1995,7 @@ export default function GuestNameExtractorPage() {
   const reservationCardRefs = useRef<Map<string, HTMLElement>>(new Map());
   const returnToReservationCardRef = useRef<string | null>(null);
   const previewReturnScrollYRef = useRef(0);
+  const previewWasOpenRef = useRef(false);
   const previewSectionRef = useRef<HTMLElement | null>(null);
 
   const [msgPreview, setMsgPreview] = useState<MsgPreviewData | null>(null);
@@ -2611,11 +2612,14 @@ export default function GuestNameExtractorPage() {
 
   useEffect(() => {
     if (selected) {
+      previewWasOpenRef.current = true;
       requestAnimationFrame(() => {
         previewSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
       return;
     }
+    if (!previewWasOpenRef.current) return;
+    previewWasOpenRef.current = false;
 
     const cardKey = returnToReservationCardRef.current;
     returnToReservationCardRef.current = null;
