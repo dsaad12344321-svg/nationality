@@ -1994,6 +1994,7 @@ export default function GuestNameExtractorPage() {
   const capitalizerDrag = useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
   const reservationCardRefs = useRef<Map<string, HTMLElement>>(new Map());
   const returnToReservationCardRef = useRef<string | null>(null);
+  const previewReturnScrollYRef = useRef(0);
   const previewSectionRef = useRef<HTMLElement | null>(null);
 
   const [msgPreview, setMsgPreview] = useState<MsgPreviewData | null>(null);
@@ -2400,6 +2401,9 @@ export default function GuestNameExtractorPage() {
   }
 
   function openPreview(item: SearchResult) {
+    // Preserve the exact page position for every entry point, including
+    // Single View and company-specific booking cards.
+    if (!selected) previewReturnScrollYRef.current = window.scrollY;
     setSelected(item);
     setCurrentPage(item.matchedPages[0] || 1);
     setMsgPreview(null);
@@ -2607,14 +2611,23 @@ export default function GuestNameExtractorPage() {
 
   useEffect(() => {
     if (selected) {
-      previewSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      requestAnimationFrame(() => {
+        previewSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
       return;
     }
+
     const cardKey = returnToReservationCardRef.current;
-    if (!cardKey) return;
     returnToReservationCardRef.current = null;
     requestAnimationFrame(() => {
-      reservationCardRefs.current.get(cardKey)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const reservationCard = cardKey ? reservationCardRefs.current.get(cardKey) : null;
+      if (reservationCard) {
+        reservationCard.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      // Single View and any future preview trigger without a registered card
+      // return to the precise scroll position from which preview was opened.
+      window.scrollTo({ top: previewReturnScrollYRef.current, behavior: "auto" });
     });
   }, [selected]);
 
