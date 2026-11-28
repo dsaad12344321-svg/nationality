@@ -98,6 +98,9 @@ export default function RCPreview() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inhInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const previewSectionRef = useRef<HTMLDivElement>(null);
+  const previewReturnScrollYRef = useRef(0);
+  const previewWasOpenRef = useRef(false);
 
   const pdfEntries = useMemo(
     () => registrations.entries.filter((entry) => entry.name.toLowerCase().endsWith(".pdf")),
@@ -181,6 +184,7 @@ export default function RCPreview() {
   }
 
   async function openPreview(entry: SharedFolderEntry) {
+    if (!selected) previewReturnScrollYRef.current = window.scrollY;
     setBusy(true);
     setMessage("جارٍ تحميل الملف...");
     setSelected(entry);
@@ -226,6 +230,22 @@ export default function RCPreview() {
     void renderPage();
     return () => { cancelled = true; };
   }, [pdfData, selected, pageNumber]);
+
+  useEffect(() => {
+    if (selected && pdfData) {
+      previewWasOpenRef.current = true;
+      requestAnimationFrame(() => {
+        previewSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      return;
+    }
+    if (!selected && previewWasOpenRef.current) {
+      previewWasOpenRef.current = false;
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: previewReturnScrollYRef.current, behavior: "auto" });
+      });
+    }
+  }, [selected, pdfData]);
 
   function printCurrentPage() {
     const canvas = canvasRef.current;
@@ -329,10 +349,13 @@ export default function RCPreview() {
         </div>
       )}
       {selected && pdfData && (
-        <div className="towel-results">
+        <div ref={previewSectionRef} className="towel-results" style={{ scrollMarginTop: 18 }}>
           <div className="section-heading">
             <div><h3 dir="ltr">{selected.name}</h3><p className="muted">عدد الصفحات: {pageCount}</p></div>
-            <button type="button" className="add-button" onClick={printCurrentPage}>طباعة الصفحة {pageNumber}</button>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="add-button" onClick={printCurrentPage}>طباعة الصفحة {pageNumber}</button>
+              <button type="button" className="add-button" onClick={() => { setSelected(null); setPdfData(null); setPageCount(0); }}>إغلاق المعاينة</button>
+            </div>
           </div>
           <div className="uploads" style={{ margin: "14px 0", alignItems: "center" }}>
             <button type="button" className="add-button" disabled={pageNumber <= 1} onClick={() => setPageNumber((value) => Math.max(1, value - 1))}>الصفحة السابقة</button>
