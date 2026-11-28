@@ -821,7 +821,7 @@ function extractPeople(text: string, searchTerm: string, company = "", enableSun
     const fallbackRows = travellerSection.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     const fallbackPeople: MultipleGuest[] = [];
     for (const line of fallbackRows) {
-      const match = line.match(/^(?:\d{1,2}\s*[.)-]\s*)?([\p{L}][\p{L}.'’,-]*(?:\s+[\p{L}][\p{L}.'’,-]*){1,5})\s*(?:[-–—]\s*(\d{1,2}[.\/-][A-Za-z]{3,9}[.\/-]\d{4}|\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})|\(\s*Age\s*:\s*(\d{1,3})\s*\))\s*$/i);
+      const match = line.match(/^(?:\d{1,2}\s*[.)-]\s*)?([\p{L}][\p{L}.'’,-]*(?:\s+[\p{L}][\p{L}.'’,-]*){1,5})\s*(?:[-–—]\s*(\d{1,2}[.\/-][A-Za-z]{3,9}[.\/-]\d{4}|\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})|\(\s*Age\s*:\s*(\d{1,3})\s*\))\s*$/iu);
       if (!match) continue;
       const name = match[1].trim().replace(/^(?:de\s+heer|mevrouw|herr|frau|mr|mrs|ms|miss|mstr|master)\.?\s+/i, "");
       if (!name || /^(?:travellers?|dates?|total|persons?)$/i.test(name)) continue;
