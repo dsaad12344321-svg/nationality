@@ -1749,7 +1749,8 @@ function buildMultipleCards(searchQuery: string, files: IndexedFile[], arrivals:
       || (/[a-z\p{L}]/iu.test(term) && normalize(item.name).includes(normalize(term)))
     ) || null;
     const targetName = arrival?.name || term;
-    const queryIsBookingNumber = /^\d{5,12}$/.test(compact);
+    // An arrival-report confirmation number may differ from the MTS voucher reference. When the query resolves to an arrival row, match the voucher using the guest name from arr.pdf.
+    const queryIsBookingNumber = !arrival && /^\d{5,12}$/.test(compact);
     let file: IndexedFile | null = null;
     let voucherFile: IndexedFile | null = null;
     let voucherPageNumber: number | undefined;
