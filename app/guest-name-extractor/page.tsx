@@ -3332,14 +3332,21 @@ export default function GuestNameExtractorPage() {
                           window.alert("لم أتمكن من تحديد صفحة النزيل بالاسم داخل هذا الملف.");
                           return;
                         }
+                        returnToReservationCardRef.current = card.key;
                         openPreview({ ...card.file!, matchedPages: [pageNumber] });
                       }}>معاينة صفحة الفاوتشر</button>
                     </> : isAnexIndexedFile(card.file) && card.file.extension.toLowerCase() === "pdf" ? <>
                       <button type="button" className="add-button" onClick={() => void executeAnexVoucherPrint(card.file!, String(findAnexVoucherPage(card.file!, card.term, card.arrival?.name || "")))}>طباعة</button>
-                      <button type="button" className="add-button" onClick={() => openPreview({ ...card.file!, matchedPages: [findAnexVoucherPage(card.file!, card.term, card.arrival?.name || "")] })}>معاينة صفحة الفاوتشر</button>
+                      <button type="button" className="add-button" onClick={() => {
+                        returnToReservationCardRef.current = card.key;
+                        openPreview({ ...card.file!, matchedPages: [findAnexVoucherPage(card.file!, card.term, card.arrival?.name || "")] });
+                      }}>معاينة صفحة الفاوتشر</button>
                     </> : <>
                       {isDesktop && <button type="button" className="add-button" onClick={() => void window.desktopBridge?.showInFolder(card.file!.path)}>مكان الملف</button>}
-                      <button type="button" className="add-button" onClick={() => openPreviewWithCapitalizer({ ...card.file!, matchedPages: [1] })}>معاينة واستخراج</button>
+                      <button type="button" className="add-button" onClick={() => {
+                        returnToReservationCardRef.current = card.key;
+                        openPreviewWithCapitalizer({ ...card.file!, matchedPages: [1] });
+                      }}>معاينة واستخراج</button>
                     </>}
                   </div>
                   <p className="folder-path" dir="ltr">
