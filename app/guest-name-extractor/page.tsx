@@ -796,7 +796,7 @@ function extractPeople(text: string, searchTerm: string, company = "", enableSun
   // 3. de heer Nabben Laurence (15.Jul.1969).
   const hasMtsReference = /\b(?:Voucher\s+)?Reference\s+No\.?\s*:/i.test(text);
   const hasMtsTravellers = /\bTravellers?\s*:\s*\d+\s+persons?\b/i.test(text);
-  if (hasMtsReference && hasMtsTravellers) {
+  if (hasMtsTravellers || (hasMtsReference && /guest\s*voucher/i.test(text))) {
     const travellerSection = text.match(/\bTravellers?\s*:\s*\d+\s+persons?\s*([\s\S]*?)(?=\bDates\s*:|$)/i)?.[1] || text;
     // PDF.js may join numbered traveller rows with spaces instead of newlines.
     // Do not require a line boundary before the sequence number.
