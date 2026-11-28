@@ -2735,12 +2735,18 @@ export default function GuestNameExtractorPage() {
         const msgReader = reader as unknown as {
           getAttachment: (attachment: unknown) => { fileName?: string; content: Uint8Array };
         };
+        const indexedVoucherNames = new Set(
+          (item.attachmentPages || [])
+            .filter(isMtsVoucherAttachment)
+            .map((attachment) => attachment.name.trim().toLowerCase()),
+        );
         for (const row of rows) {
           const extracted = msgReader.getAttachment(row);
           const name = String(extracted.fileName || row.fileName || row.name || "");
           const declaredMime = String(row.attachMimeTag || "").split(";")[0].trim().toLowerCase();
-          if (!/guest\s*voucher/i.test(name)) continue;
-          if (!name.toLowerCase().endsWith(".pdf") && declaredMime !== "application/pdf") continue;
+          const isPdf = name.toLowerCase().endsWith(".pdf") || declaredMime === "application/pdf";
+          const isVoucher = /guest\s*voucher/i.test(name) || indexedVoucherNames.has(name.trim().toLowerCase());
+          if (!isVoucher || !isPdf) continue;
           voucherBlob = new Blob([new Uint8Array(extracted.content).buffer as ArrayBuffer], { type: "application/pdf" });
           break;
         }
