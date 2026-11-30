@@ -187,13 +187,17 @@ export default function ScreenTextExtractor() {
         setMessage(`جارٍ استخراج النص من المربع ${index + 1} من ${validSelections.length}...`);
         const result = await worker.recognize(crop);
         const cleanText = result.data.text
-          .replace(/\\s+/g, " ")
+          .replace(/\s+/g, " ")
           .trim()
-          .replace(/\\b([A-Za-z])([A-Za-z]*)/g, (_match, first: string, rest: string) => first.toUpperCase() + rest.toLowerCase());
+          .replace(/\b([A-Za-z])([A-Za-z]*)/g, (_match, first: string, rest: string) => first.toUpperCase() + rest.toLowerCase());
         if (cleanText) extractedParts.push(cleanText);
         setProgress(Math.round(((index + 1) / validSelections.length) * 100));
       }
-      const extracted = extractedParts.join("  ").trim();
+      const extracted = extractedParts
+        .map((part, index) => ({ part, index }))
+        .map(({ part, index }, _i, all) => part + (index < all.length - 1 ? (index === all.length - 2 ? "  " : " ") : ""))
+        .join("")
+        .trim();
       setText(extracted);
       setMessage(extracted ? "اكتمل استخراج النص من جميع المربعات في سطر واحد، وبالترتيب الذي حددتها به." : "لم يتم العثور على نص واضح. جرّب تحديد مناطق أكبر أو أوضح.");
       setError(!extracted);
@@ -258,7 +262,36 @@ export default function ScreenTextExtractor() {
         <h2>2. تحديد عدة مناطق للنص</h2>
         <p className="muted">اسحب بالماوس لتحديد مربع لكل حقل (مثل الاسم وتاريخ الميلاد ورقم الجواز). ستظهر أرقام المربعات حسب ترتيب رسمها، وسيُقرأ النص بالترتيب نفسه.</p>
         <div style={{ position: "relative", width: "100%", overflow: "hidden", border: captured ? "1px solid #cbd6e2" : "none", borderRadius: 10, lineHeight: 0, touchAction: "none", display: captured ? "block" : "none" }}>
-          <canvas ref={canvasRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} style={{ display: "block", width: "100%", height: "auto", cursor: busy ? "wait" : "crosshair", touchAction: "none" }} />
+          <canvas
+            ref={canvasRef}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              if (busy || !captured) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const x = (event.clientX - rect.left) * event.currentTarget.width / rect.width;
+              const y = (event.clientY - rect.top) * event.currentTarget.height / rect.height;
+              let targetIndex = -1;
+              for (let i = selections.length - 1; i >= 0; i--) {
+                const area = selections[i];
+                if (x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height) {
+                  targetIndex = i;
+                  break;
+                }
+              }
+              if (targetIndex >= 0) {
+                setSelections((current) => current.filter((_area, index) => index !== targetIndex));
+                setText("");
+                setCopied(false);
+                setMessage("تم حذف مربع التظليل المحدد.");
+                setError(false);
+              }
+            }}
+            style={{ display: "block", width: "100%", height: "auto", cursor: busy ? "wait" : "crosshair", touchAction: "none" }}
+          />
           {overlays.map((area) => (
             <div key={area.index} style={{ position: "absolute", left: area.left, top: area.top, width: area.width, height: area.height, border: "2px solid #16a34a", background: "#16a34a22", pointerEvents: "none", boxSizing: "border-box", display: "flex", alignItems: "flex-start", justifyContent: "flex-start" }}>
               <span style={{ background: "#16a34a", color: "white", font: "bold 12px Arial", padding: "2px 5px", lineHeight: 1.3 }}>{area.index + 1}</span>
