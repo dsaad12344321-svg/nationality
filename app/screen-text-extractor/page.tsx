@@ -241,14 +241,14 @@ export default function ScreenTextExtractor() {
           setMessage(`الصورة ${imageIndex + 1} من ${targets.length} — المربع ${areaIndex + 1} من ${item.selections.length}`);
           const result = await worker.recognize(crop);
           const cleanText = result.data.text
-            .replace(/\\s+/g, " ")
+            .replace(/\s+/g, " ")
             .trim()
-            .replace(/\\b([A-Za-z])([A-Za-z]*)/g, (_match, first: string, rest: string) => first.toUpperCase() + rest.toLowerCase());
+            .replace(/[A-Za-z]+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
           if (cleanText) parts.push(cleanText);
           completed++;
           setProgress(Math.round((completed / totalAreas) * 100));
         }
-        if (parts.length) lines.push(parts.join(" "));
+        if (parts.length) lines.push(parts.join(" ").replace(/\s+/g, " ").trim());
       }
       const extracted = lines.join("\\n");
       setText(extracted);
