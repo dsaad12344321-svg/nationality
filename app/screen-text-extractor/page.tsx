@@ -27,6 +27,7 @@ export default function ScreenTextExtractor() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
 
   function stopSharing() {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -285,6 +286,7 @@ export default function ScreenTextExtractor() {
       target.width = image.naturalWidth;
       target.height = image.naturalHeight;
       target.getContext("2d")?.drawImage(image, 0, 0);
+      setCanvasSize({ width: image.naturalWidth, height: image.naturalHeight });
     };
     image.src = current.src;
   }, [images, activeImageIndex, captured]);
