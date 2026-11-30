@@ -178,7 +178,7 @@ function transliterateArabic(text: string) {
     ه: "h", و: "o", ي: "y", ى: "a", ة: "a", ء: "", ئ: "y", ؤ: "w",
     ٱ: "a", پ: "p", ڤ: "v", گ: "g",
   };
-  const prepared = text.replace(/عبد\\s+الفتاح/g, "عبدالفتاح");
+  const prepared = text.replace(/عبد\s+الفتاح/g, "عبدالفتاح");
   return prepared.replace(/[ء-يٱپڤگ]+/g, (word) => {
     const normalized = normalizeArabicName(word);
     const known = arabicNameOverrides[normalized];
