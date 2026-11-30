@@ -214,23 +214,20 @@ export default function ScreenTextExtractor() {
       <section className="panel">
         <h2>2. تحديد منطقة النص</h2>
         <p className="muted">بعد التقاط الصورة، اسحب بالماوس فوق النص المطلوب. يمكنك إعادة التحديد في أي وقت.</p>
-        {captured ? (
-          <div style={{ position: "relative", width: "100%", overflow: "hidden", border: "1px solid #cbd6e2", borderRadius: 10, lineHeight: 0, touchAction: "none" }}>
-            <canvas
-              ref={canvasRef}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-              style={{ display: "block", width: "100%", height: "auto", cursor: busy ? "wait" : "crosshair", touchAction: "none" }}
-            />
-            {overlay && (
-              <div style={{ position: "absolute", ...overlay, border: "2px solid #16a34a", background: "#16a34a22", pointerEvents: "none", boxSizing: "border-box" }} />
-            )}
-          </div>
-        ) : (
-          <div style={{ padding: 30, border: "1px dashed #b8c8d9", borderRadius: 12, textAlign: "center", color: "#63758b", background: "#f9fbfd" }}>ابدأ مشاركة الشاشة ثم التقط صورة لعرضها هنا.</div>
-        )}
+        <div style={{ position: "relative", width: "100%", overflow: "hidden", border: captured ? "1px solid #cbd6e2" : "none", borderRadius: 10, lineHeight: 0, touchAction: "none", display: captured ? "block" : "none" }}>
+          <canvas
+            ref={canvasRef}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            style={{ display: "block", width: "100%", height: "auto", cursor: busy ? "wait" : "crosshair", touchAction: "none" }}
+          />
+          {overlay && (
+            <div style={{ position: "absolute", ...overlay, border: "2px solid #16a34a", background: "#16a34a22", pointerEvents: "none", boxSizing: "border-box" }} />
+          )}
+        </div>
+        {!captured && <div style={{ padding: 30, border: "1px dashed #b8c8d9", borderRadius: 12, textAlign: "center", color: "#63758b", background: "#f9fbfd" }}>ابدأ مشاركة الشاشة ثم التقط صورة لعرضها هنا.</div>}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
           <button type="button" className="button" style={{ width: "auto", flex: "1 1 220px", marginTop: 0 }} onClick={recognizeSelection} disabled={!captured || !selection || selection.width < 8 || selection.height < 8 || busy}>استخراج النص من المنطقة المحددة</button>
           <button type="button" className="add-button" onClick={() => { setSelection(null); setText(""); }} disabled={!captured || busy}>مسح التحديد والنتيجة</button>
