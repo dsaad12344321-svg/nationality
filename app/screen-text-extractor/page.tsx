@@ -64,6 +64,39 @@ export default function ScreenTextExtractor() {
     }
   }
 
+  async function loadImageFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setMessage("يرجى اختيار ملف صورة صالح مثل PNG أو JPG.");
+      setError(true);
+      return;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    setMessage("جارٍ فتح الصورة...");
+    setError(false);
+    setText("");
+    setSelection(null);
+    setCopied(false);
+    try {
+      const bitmap = await createImageBitmap(file);
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("تعذر تجهيز مساحة عرض الصورة.");
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      stopSharing();
+      setCaptured(true);
+      setMessage("تم فتح الصورة. اسحب بالماوس حول النص المطلوب ثم اضغط استخراج النص.");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "تعذر فتح الصورة المحددة.");
+      setError(true);
+    }
+  }
+
   function captureFrame() {
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -212,6 +245,18 @@ export default function ScreenTextExtractor() {
       </section>
 
       <section className="panel">
+        <h2>أو استخراج النص من صورة محفوظة على الجهاز</h2>
+        <p className="muted">اختر صورة PNG أو JPG أو JPEG أو WebP من جهازك. ستظهر هنا لتحديد منطقة النص، دون رفع الصورة إلى الموقع.</p>
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={loadImageFile}
+          disabled={busy}
+          style={{ display: "block", width: "100%", marginTop: 12 }}
+        />
+      </section>
+
+      <section className="panel">
         <h2>2. تحديد منطقة النص</h2>
         <p className="muted">بعد التقاط الصورة، اسحب بالماوس فوق النص المطلوب. يمكنك إعادة التحديد في أي وقت.</p>
         <div style={{ position: "relative", width: "100%", overflow: "hidden", border: captured ? "1px solid #cbd6e2" : "none", borderRadius: 10, lineHeight: 0, touchAction: "none", display: captured ? "block" : "none" }}>
@@ -258,7 +303,7 @@ export default function ScreenTextExtractor() {
       <section className="panel">
         <h2>ملاحظات مهمة</h2>
         <ul className="steps">
-          <li>يجب أن تسمح بمشاركة الشاشة يدويًا من نافذة المتصفح.</li>
+          <li>يمكنك مشاركة الشاشة أو اختيار صورة محفوظة على جهازك بصيغة PNG أو JPG أو WebP.</li>
           <li>هذه الأداة لا تعمل كطبقة عائمة فوق برامج Windows؛ بل تقرأ الصورة التي يشاركها المتصفح.</li>
           <li>قد تحتاج بيانات اللغة العربية إلى التحميل في أول استخدام، ويعتمد مستوى الدقة على وضوح النص وحجمه.</li>
           <li>لا تُرفع لقطة الشاشة إلى خادم المشروع؛ تتم عملية التعرف داخل المتصفح.</li>
