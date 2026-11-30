@@ -114,6 +114,35 @@ export default function ScreenTextExtractor() {
     setError(false);
   }
 
+  function rotateImage(direction: "right" | "left") {
+    const canvas = canvasRef.current;
+    if (!canvas || !captured || busy) return;
+    const source = document.createElement("canvas");
+    source.width = canvas.width;
+    source.height = canvas.height;
+    const sourceContext = source.getContext("2d");
+    const context = canvas.getContext("2d");
+    if (!sourceContext || !context) return;
+    sourceContext.drawImage(canvas, 0, 0);
+    const width = canvas.width;
+    const height = canvas.height;
+    canvas.width = height;
+    canvas.height = width;
+    if (direction === "right") {
+      context.translate(canvas.width, 0);
+      context.rotate(Math.PI / 2);
+    } else {
+      context.translate(0, canvas.height);
+      context.rotate(-Math.PI / 2);
+    }
+    context.drawImage(source, 0, 0);
+    setSelections([]);
+    setText("");
+    setCopied(false);
+    setMessage(direction === "right" ? "تم تدوير الصورة 90 درجة مع عقارب الساعة. أعد تحديد المربعات." : "تم تدوير الصورة 90 درجة عكس عقارب الساعة. أعد تحديد المربعات.");
+    setError(false);
+  }
+
   function getPoint(event: PointerEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
@@ -261,6 +290,10 @@ export default function ScreenTextExtractor() {
       <section className="panel">
         <h2>2. تحديد عدة مناطق للنص</h2>
         <p className="muted">اسحب بالماوس لتحديد مربع لكل حقل (مثل الاسم وتاريخ الميلاد ورقم الجواز). ستظهر أرقام المربعات حسب ترتيب رسمها، وسيُقرأ النص بالترتيب نفسه.</p>
+        {captured && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+          <button type="button" className="add-button" onClick={() => rotateImage("right")} disabled={busy}>↻ تدوير مع عقارب الساعة</button>
+          <button type="button" className="add-button" onClick={() => rotateImage("left")} disabled={busy}>↺ تدوير عكس عقارب الساعة</button>
+        </div>}
         <div style={{ position: "relative", width: "100%", overflow: "hidden", border: captured ? "1px solid #cbd6e2" : "none", borderRadius: 10, lineHeight: 0, touchAction: "none", display: captured ? "block" : "none" }}>
           <canvas
             ref={canvasRef}
