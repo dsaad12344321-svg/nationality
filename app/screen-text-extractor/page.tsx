@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createWorker } from "tesseract.js";
 
 type Selection = { x: number; y: number; width: number; height: number };
@@ -85,7 +85,7 @@ export default function ScreenTextExtractor() {
     setError(false);
   }
 
-  function getPoint(event: React.PointerEvent<HTMLCanvasElement>) {
+  function getPoint(event: PointerEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
