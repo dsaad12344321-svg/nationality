@@ -125,7 +125,7 @@ export default function ScreenTextExtractor() {
   }
 
   function onPointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (!captured || busy) return;
+    if (event.button !== 0 || !captured || busy) return;
     const point = getPoint(event);
     dragStartRef.current = point;
     setSelections((current) => [...current, { x: point.x, y: point.y, width: 0, height: 0 }]);
