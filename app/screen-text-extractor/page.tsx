@@ -252,7 +252,8 @@ export default function ScreenTextExtractor() {
           placeholder="سيظهر النص المستخرج هنا..."
           rows={10}
           spellCheck={false}
-          style={{ display: "block", width: "100%", padding: 14, border: "1px solid #cbd6e2", borderRadius: 10, font: "15px/1.9 Arial,Tahoma,sans-serif", resize: "vertical", direction: "auto", textAlign: "start", marginTop: 12 }}
+          dir="auto"
+          style={{ display: "block", width: "100%", padding: 14, border: "1px solid #cbd6e2", borderRadius: 10, font: "15px/1.9 Arial,Tahoma,sans-serif", resize: "vertical", textAlign: "start", marginTop: 12 }}
         />
         {copied && <p className="saved-hint">تم النسخ بنجاح. استخدم Ctrl + V للصق النص في المكان المطلوب.</p>}
       </section>
