@@ -6,6 +6,35 @@ import { createWorker } from "tesseract.js";
 type Selection = { x: number; y: number; width: number; height: number };
 type ImageItem = { name: string; src: string; selections: Selection[] };
 
+const arabicNameOverrides: Record<string, string> = {
+  "عبدالفتاح": "Abd elfattah",
+  "عبد الفتاح": "Abd elfattah",
+  "سعيد": "Saeed",
+  "حسين": "Husien",
+};
+
+function transliterateArabic(text: string) {
+  const map: Record<string, string> = {
+    ا: "a", أ: "a", إ: "e", آ: "a", ب: "b", ت: "t", ث: "th",
+    ج: "g", ح: "h", خ: "kh", د: "d", ذ: "z", ر: "r", ز: "z",
+    س: "s", ش: "sh", ص: "s", ض: "d", ط: "t", ظ: "z", ع: "",
+    غ: "gh", ف: "f", ق: "q", ك: "k", ل: "l", م: "m", ن: "n",
+    ه: "h", و: "o", ي: "y", ى: "a", ة: "a", ء: "", ئ: "y", ؤ: "w",
+    ٱ: "a", پ: "p", ڤ: "v", گ: "g",
+  };
+  return text.replace(/[ء-يٱپڤگ]+/g, (word) => {
+    const normalized = word.replace(/[ًٌٍَُِّْـ]/g, "");
+    const known = arabicNameOverrides[normalized];
+    if (known) return known;
+    const result = Array.from(normalized).map((char, index) => {
+      if (char === "ي") return index === normalized.length - 1 ? "i" : "y";
+      if (char === "و") return index === normalized.length - 1 ? "i" : "o";
+      return map[char] ?? char;
+    }).join("");
+    return result ? result.charAt(0).toUpperCase() + result.slice(1) : "";
+  });
+}
+
 export default function ScreenTextExtractor() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -244,7 +273,8 @@ export default function ScreenTextExtractor() {
             .replace(/\s+/g, " ")
             .trim()
             .replace(/[A-Za-z]+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
-          if (cleanText) parts.push(cleanText);
+          const finalText = transliterateArabic(cleanText);
+          if (finalText) parts.push(finalText);
           completed++;
           setProgress(Math.round((completed / totalAreas) * 100));
         }
