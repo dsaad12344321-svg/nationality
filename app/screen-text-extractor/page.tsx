@@ -186,12 +186,16 @@ export default function ScreenTextExtractor() {
         context.drawImage(source, Math.round(area.x), Math.round(area.y), Math.round(area.width), Math.round(area.height), 0, 0, crop.width, crop.height);
         setMessage(`جارٍ استخراج النص من المربع ${index + 1} من ${validSelections.length}...`);
         const result = await worker.recognize(crop);
-        extractedParts.push(`[المربع ${index + 1}]\\n${result.data.text.trim()}`);
+        const cleanText = result.data.text
+          .replace(/\\s+/g, " ")
+          .trim()
+          .replace(/\\b([A-Za-z])([A-Za-z]*)/g, (_match, first: string, rest: string) => first.toUpperCase() + rest.toLowerCase());
+        if (cleanText) extractedParts.push(cleanText);
         setProgress(Math.round(((index + 1) / validSelections.length) * 100));
       }
-      const extracted = extractedParts.join("\\n\\n").trim();
+      const extracted = extractedParts.join("  ").trim();
       setText(extracted);
-      setMessage(extracted ? "اكتمل استخراج النص من جميع المربعات بالترتيب الذي حددتها به." : "لم يتم العثور على نص واضح. جرّب تحديد مناطق أكبر أو أوضح.");
+      setMessage(extracted ? "اكتمل استخراج النص من جميع المربعات في سطر واحد، وبالترتيب الذي حددتها به." : "لم يتم العثور على نص واضح. جرّب تحديد مناطق أكبر أو أوضح.");
       setError(!extracted);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "حدث خطأ أثناء قراءة الصورة.");
