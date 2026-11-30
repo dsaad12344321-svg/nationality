@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent, type ChangeEvent } from
 import { createWorker } from "tesseract.js";
 
 type Selection = { x: number; y: number; width: number; height: number };
+type ImageItem = { name: string; src: string; selections: Selection[] };
 
 export default function ScreenTextExtractor() {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -12,7 +13,13 @@ export default function ScreenTextExtractor() {
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [captured, setCaptured] = useState(false);
-  const [selections, setSelections] = useState<Selection[]>([]);
+  const [images, setImages] = useState<ImageItem[]>([]);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const selections = images[activeImageIndex]?.selections ?? [];
+
+  function updateCurrentSelections(update: (current: Selection[]) => Selection[]) {
+    setImages((current) => current.map((item, index) => index === activeImageIndex ? { ...item, selections: update(item.selections) } : item));
+  }
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -34,7 +41,8 @@ export default function ScreenTextExtractor() {
   async function startSharing() {
     setMessage("");
     setError(false);
-    setSelections([]);
+    setImages([]);
+    setActiveImageIndex(0);
     setCaptured(false);
     setText("");
     try {
@@ -61,34 +69,39 @@ export default function ScreenTextExtractor() {
   }
 
   async function loadImageFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setMessage("يرجى اختيار ملف صورة صالح مثل PNG أو JPG.");
+    if (!files.length) return;
+    const validFiles = files.filter((file) => file.type.startsWith("image/"));
+    if (!validFiles.length) {
+      setMessage("يرجى اختيار ملفات صور صالحة مثل PNG أو JPG.");
       setError(true);
       return;
     }
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    setMessage("جارٍ فتح الصورة...");
+    setMessage(`جارٍ فتح ${validFiles.length} صورة...`);
     setError(false);
     setText("");
-    setSelections([]);
     setCopied(false);
     try {
-      const bitmap = await createImageBitmap(file);
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("تعذر تجهيز مساحة عرض الصورة.");
-      context.drawImage(bitmap, 0, 0);
-      bitmap.close();
+      const loaded: ImageItem[] = [];
+      for (const file of validFiles) {
+        const bitmap = await createImageBitmap(file);
+        const temp = document.createElement("canvas");
+        temp.width = bitmap.width;
+        temp.height = bitmap.height;
+        const context = temp.getContext("2d");
+        if (!context) throw new Error("تعذر تجهيز إحدى الصور.");
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        loaded.push({ name: file.name, src: temp.toDataURL("image/png"), selections: [] });
+      }
       stopSharing();
+      setImages(loaded);
+      setActiveImageIndex(0);
       setCaptured(true);
-      setMessage("تم فتح الصورة. اسحب بالماوس لتحديد عدة مربعات حول الحقول المطلوبة.");
+      setMessage(`تم فتح ${loaded.length} صورة. تنقل بينها وحدد مربعات النص في كل صورة.`);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "تعذر فتح الصورة المحددة.");
+      setMessage(err instanceof Error ? err.message : "تعذر فتح الصور المحددة.");
       setError(true);
     }
   }
@@ -107,7 +120,8 @@ export default function ScreenTextExtractor() {
     if (!context) return;
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     setCaptured(true);
-    setSelections([]);
+    setImages([{ name: "لقطة الشاشة", src: canvas.toDataURL("image/png"), selections: [] }]);
+    setActiveImageIndex(0);
     setText("");
     stopSharing();
     setMessage("اسحب بالماوس لتحديد عدة مربعات حول النصوص التي تريد استخراجها.");
@@ -116,7 +130,8 @@ export default function ScreenTextExtractor() {
 
   function rotateImage(direction: "right" | "left") {
     const canvas = canvasRef.current;
-    if (!canvas || !captured || busy) return;
+    const current = images[activeImageIndex];
+    if (!canvas || !current || busy) return;
     const source = document.createElement("canvas");
     source.width = canvas.width;
     source.height = canvas.height;
@@ -136,7 +151,8 @@ export default function ScreenTextExtractor() {
       context.rotate(-Math.PI / 2);
     }
     context.drawImage(source, 0, 0);
-    setSelections([]);
+    const src = canvas.toDataURL("image/png");
+    setImages((all) => all.map((item, index) => index === activeImageIndex ? { ...item, src, selections: [] } : item));
     setText("");
     setCopied(false);
     setMessage(direction === "right" ? "تم تدوير الصورة 90 درجة مع عقارب الساعة. أعد تحديد المربعات." : "تم تدوير الصورة 90 درجة عكس عقارب الساعة. أعد تحديد المربعات.");
@@ -157,7 +173,7 @@ export default function ScreenTextExtractor() {
     if (event.button !== 0 || !captured || busy) return;
     const point = getPoint(event);
     dragStartRef.current = point;
-    setSelections((current) => [...current, { x: point.x, y: point.y, width: 0, height: 0 }]);
+    updateCurrentSelections((current) => [...current, { x: point.x, y: point.y, width: 0, height: 0 }]);
     setDragging(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -172,7 +188,7 @@ export default function ScreenTextExtractor() {
       width: Math.abs(point.x - start.x),
       height: Math.abs(point.y - start.y),
     };
-    setSelections((current) => current.map((item, index) => index === current.length - 1 ? next : item));
+    updateCurrentSelections((current) => current.map((item, index) => index === current.length - 1 ? next : item));
   }
 
   function onPointerUp(event: PointerEvent<HTMLCanvasElement>) {
@@ -183,17 +199,18 @@ export default function ScreenTextExtractor() {
   }
 
   async function recognizeSelection() {
-    const source = canvasRef.current;
-    const validSelections = selections.filter((item) => item.width >= 8 && item.height >= 8);
-    if (!source || validSelections.length === 0) {
-      setMessage("حدد مربعًا واحدًا على الأقل حول النص المطلوب.");
+    const targets = images.map((item) => ({ ...item, selections: item.selections.filter((area) => area.width >= 8 && area.height >= 8) }))
+      .filter((item) => item.selections.length > 0);
+    if (!targets.length) {
+      setMessage("حدد مربعًا واحدًا على الأقل في صورة واحدة على الأقل.");
       setError(true);
       return;
     }
+    const totalAreas = targets.reduce((sum, item) => sum + item.selections.length, 0);
     setBusy(true);
     setProgress(0);
     setText("");
-    setMessage(`جارٍ قراءة ${validSelections.length} منطقة بالترتيب...`);
+    setMessage(`جارٍ تجهيز ${targets.length} صورة واستخراج ${totalAreas} مربعًا...`);
     setError(false);
     setCopied(false);
     let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
@@ -204,34 +221,40 @@ export default function ScreenTextExtractor() {
           if (event.status) setMessage(event.status === "recognizing text" ? "جارٍ التعرف على النص..." : "جارٍ تجهيز محرك القراءة...");
         },
       });
-      const extractedParts: string[] = [];
-      for (let index = 0; index < validSelections.length; index++) {
-        const area = validSelections[index];
-        const crop = document.createElement("canvas");
-        crop.width = Math.round(area.width);
-        crop.height = Math.round(area.height);
-        const context = crop.getContext("2d");
-        if (!context) throw new Error("تعذر تجهيز إحدى المناطق المحددة.");
-        context.drawImage(source, Math.round(area.x), Math.round(area.y), Math.round(area.width), Math.round(area.height), 0, 0, crop.width, crop.height);
-        setMessage(`جارٍ استخراج النص من المربع ${index + 1} من ${validSelections.length}...`);
-        const result = await worker.recognize(crop);
-        const cleanText = result.data.text
-          .replace(/\s+/g, " ")
-          .trim()
-          .replace(/\b([A-Za-z])([A-Za-z]*)/g, (_match, first: string, rest: string) => first.toUpperCase() + rest.toLowerCase());
-        if (cleanText) extractedParts.push(cleanText);
-        setProgress(Math.round(((index + 1) / validSelections.length) * 100));
+      const lines: string[] = [];
+      let completed = 0;
+      for (let imageIndex = 0; imageIndex < targets.length; imageIndex++) {
+        const item = targets[imageIndex];
+        const image = new Image();
+        image.src = item.src;
+        await image.decode();
+        const parts: string[] = [];
+        for (let areaIndex = 0; areaIndex < item.selections.length; areaIndex++) {
+          const area = item.selections[areaIndex];
+          const crop = document.createElement("canvas");
+          crop.width = Math.max(1, Math.round(area.width));
+          crop.height = Math.max(1, Math.round(area.height));
+          const context = crop.getContext("2d");
+          if (!context) throw new Error("تعذر تجهيز إحدى المناطق المحددة.");
+          context.drawImage(image, Math.round(area.x), Math.round(area.y), Math.round(area.width), Math.round(area.height), 0, 0, crop.width, crop.height);
+          setMessage(`الصورة ${imageIndex + 1} من ${targets.length} — المربع ${areaIndex + 1} من ${item.selections.length}`);
+          const result = await worker.recognize(crop);
+          const cleanText = result.data.text
+            .replace(/\\s+/g, " ")
+            .trim()
+            .replace(/\\b([A-Za-z])([A-Za-z]*)/g, (_match, first: string, rest: string) => first.toUpperCase() + rest.toLowerCase());
+          if (cleanText) parts.push(cleanText);
+          completed++;
+          setProgress(Math.round((completed / totalAreas) * 100));
+        }
+        if (parts.length) lines.push(parts.join(" "));
       }
-      const extracted = extractedParts
-        .map((part, index) => ({ part, index }))
-        .map(({ part, index }, _i, all) => part + (index < all.length - 1 ? (index === all.length - 2 ? "  " : " ") : ""))
-        .join("")
-        .trim();
+      const extracted = lines.join("\\n");
       setText(extracted);
-      setMessage(extracted ? "اكتمل استخراج النص من جميع المربعات في سطر واحد، وبالترتيب الذي حددتها به." : "لم يتم العثور على نص واضح. جرّب تحديد مناطق أكبر أو أوضح.");
+      setMessage(extracted ? `اكتمل استخراج النص من ${lines.length} صورة. كل صورة تظهر في سطر مستقل.` : "لم يتم العثور على نص واضح. جرّب تحديد مناطق أكبر أو أوضح.");
       setError(!extracted);
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "حدث خطأ أثناء قراءة الصورة.");
+      setMessage(err instanceof Error ? err.message : "حدث خطأ أثناء قراءة الصور.");
       setError(true);
     } finally {
       if (worker) await worker.terminate();
@@ -253,6 +276,18 @@ export default function ScreenTextExtractor() {
   }
 
   const canvas = canvasRef.current;
+  useEffect(() => {
+    const current = images[activeImageIndex];
+    const target = canvasRef.current;
+    if (!current || !target || !captured) return;
+    const image = new Image();
+    image.onload = () => {
+      target.width = image.naturalWidth;
+      target.height = image.naturalHeight;
+      target.getContext("2d")?.drawImage(image, 0, 0);
+    };
+    image.src = current.src;
+  }, [images, activeImageIndex, captured]);
   const overlays = canvas ? selections.map((area, index) => ({
     index,
     left: `${area.x / canvas.width * 100}%`,
@@ -283,13 +318,14 @@ export default function ScreenTextExtractor() {
 
       <section className="panel">
         <h2>أو استخراج النص من صورة محفوظة على الجهاز</h2>
-        <p className="muted">اختر صورة PNG أو JPG أو JPEG أو WebP. ستتم معالجتها داخل المتصفح دون رفعها إلى الموقع.</p>
-        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={loadImageFile} disabled={busy} style={{ display: "block", width: "100%", marginTop: 12 }} />
+        <p className="muted">اختر صورة واحدة أو مجموعة صور PNG أو JPG أو JPEG أو WebP. يمكنك تحديد مربعات مستقلة في كل صورة، وستتم معالجتها داخل المتصفح دون رفعها إلى الموقع.</p>
+        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={loadImageFile} multiple disabled={busy} style={{ display: "block", width: "100%", marginTop: 12 }} />
       </section>
 
       <section className="panel">
         <h2>2. تحديد عدة مناطق للنص</h2>
         <p className="muted">اسحب بالماوس لتحديد مربع لكل حقل (مثل الاسم وتاريخ الميلاد ورقم الجواز). ستظهر أرقام المربعات حسب ترتيب رسمها، وسيُقرأ النص بالترتيب نفسه.</p>
+        {captured && images.length > 1 && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}><button type="button" className="add-button" onClick={() => { setActiveImageIndex((i) => Math.max(0, i - 1)); setText(""); }} disabled={activeImageIndex === 0 || busy}>→ السابقة</button><strong>الصورة {activeImageIndex + 1} من {images.length}</strong><button type="button" className="add-button" onClick={() => { setActiveImageIndex((i) => Math.min(images.length - 1, i + 1)); setText(""); }} disabled={activeImageIndex === images.length - 1 || busy}>التالية ←</button><span className="muted">{images[activeImageIndex]?.name}</span></div>}
         {captured && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
           <button type="button" className="add-button" onClick={() => rotateImage("right")} disabled={busy}>↻ تدوير مع عقارب الساعة</button>
           <button type="button" className="add-button" onClick={() => rotateImage("left")} disabled={busy}>↺ تدوير عكس عقارب الساعة</button>
@@ -316,7 +352,7 @@ export default function ScreenTextExtractor() {
                 }
               }
               if (targetIndex >= 0) {
-                setSelections((current) => current.filter((_area, index) => index !== targetIndex));
+                updateCurrentSelections((current) => current.filter((_area, index) => index !== targetIndex));
                 setText("");
                 setCopied(false);
                 setMessage("تم حذف مربع التظليل المحدد.");
@@ -334,7 +370,7 @@ export default function ScreenTextExtractor() {
         {!captured && <div style={{ padding: 30, border: "1px dashed #b8c8d9", borderRadius: 12, textAlign: "center", color: "#63758b", background: "#f9fbfd" }}>ابدأ مشاركة الشاشة والتقط صورة، أو اختر صورة من جهازك.</div>}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
           <button type="button" className="button" style={{ width: "auto", flex: "1 1 220px", marginTop: 0 }} onClick={recognizeSelection} disabled={!captured || !selections.some((area) => area.width >= 8 && area.height >= 8) || busy}>استخراج النص من جميع المربعات</button>
-          <button type="button" className="add-button" onClick={() => { setSelections([]); setText(""); }} disabled={!captured || busy}>مسح المربعات والنتيجة</button>
+          <button type="button" className="add-button" onClick={() => { updateCurrentSelections(() => []); setText(""); }} disabled={!captured || busy}>مسح المربعات والنتيجة</button>
         </div>
         {busy && <div style={{ marginTop: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 7 }}><span>تقدم المعالجة</span><strong>{progress}%</strong></div>
@@ -355,7 +391,7 @@ export default function ScreenTextExtractor() {
         <h2>ملاحظات مهمة</h2>
         <ul className="steps">
           <li>يمكنك مشاركة الشاشة أو اختيار صورة محفوظة على جهازك بصيغة PNG أو JPG أو WebP.</li>
-          <li>يمكن تحديد عدة مربعات واستخراج محتوياتها دفعة واحدة بالترتيب المرقّم.</li>
+          <li>يمكن رفع عدة صور والتنقل بينها، وتحديد عدة مربعات في كل صورة، ثم استخراج النتائج كلها بحيث تظهر نتيجة كل صورة في سطر مستقل.</li>
           <li>قد تحتاج بيانات اللغة العربية إلى التحميل في أول استخدام، وتعتمد الدقة على وضوح النص وحجمه.</li>
           <li>لا تُرفع الصورة إلى خادم المشروع؛ تتم عملية التعرف داخل المتصفح.</li>
         </ul>
