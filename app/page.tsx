@@ -3,6 +3,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import GuestNameExtractorPage from "./guest-name-extractor/page";
 import RCPreview from "./rc-preview";
+import ScreenTextExtractor from "./screen-text-extractor/page";
 import { useFileLibrary } from "./file-library-provider";
 
 type Exclusion = { id: number; code: string; count: number };
@@ -180,7 +181,7 @@ export default function Home() {
     } catch { /* تجاهل الإضافات اليدوية غير الصالحة */ }
     try {
       const savedTool = localStorage.getItem(ACTIVE_TOOL_STORAGE_KEY);
-      const validTools = ["nationality", "towels", "nationality-missing", "missing-profile", "manager-report", "journal", "rc-missing", "rc-preview", "guest-name-extractor"];
+      const validTools = ["nationality", "towels", "nationality-missing", "missing-profile", "manager-report", "journal", "rc-missing", "rc-preview", "guest-name-extractor", "screen-text"];
       if (savedTool && validTools.includes(savedTool)) {
         setActiveTool(savedTool);
       }
@@ -799,11 +800,14 @@ export default function Home() {
           <option value="rc-missing">RC Missing</option>
           <option value="rc-preview">RC Preview</option>
           <option value="guest-name-extractor">فتح Guest Name Extractor</option>
+          <option value="screen-text">استخراج النص من الشاشة (OCR)</option>
         </select>
       </section>
 
       <div style={{ display: activeTool === "guest-name-extractor" ? "block" : "none" }}><GuestNameExtractorPage /></div>
-      {activeTool === "guest-name-extractor" ? null : activeTool === "rc-preview" ? (
+      {activeTool === "guest-name-extractor" ? null : activeTool === "screen-text" ? (
+        <ScreenTextExtractor />
+      ) : activeTool === "rc-preview" ? (
         <RCPreview />
       ) : activeTool === "nationality" ? (
         <>
