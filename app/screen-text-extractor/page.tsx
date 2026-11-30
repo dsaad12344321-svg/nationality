@@ -280,7 +280,7 @@ export default function ScreenTextExtractor() {
         }
         if (parts.length) lines.push(parts.join(" ").replace(/\s+/g, " ").trim());
       }
-      const extracted = lines.join("\\n");
+      const extracted = lines.join("\n");
       setText(extracted);
       setMessage(extracted ? `اكتمل استخراج النص من ${lines.length} صورة. كل صورة تظهر في سطر مستقل.` : "لم يتم العثور على نص واضح. جرّب تحديد مناطق أكبر أو أوضح.");
       setError(!extracted);
