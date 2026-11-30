@@ -12,7 +12,7 @@ export default function ScreenTextExtractor() {
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [captured, setCaptured] = useState(false);
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selections, setSelections] = useState<Selection[]>([]);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -34,7 +34,7 @@ export default function ScreenTextExtractor() {
   async function startSharing() {
     setMessage("");
     setError(false);
-    setSelection(null);
+    setSelections([]);
     setCaptured(false);
     setText("");
     try {
@@ -74,155 +74,13 @@ export default function ScreenTextExtractor() {
       return;
     }
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    setMessage("جارٍ فتح الصورة...");
-    setError(false);
-    setText("");
-    setSelection(null);
-    setCopied(false);
-    try {
-      const bitmap = await createImageBitmap(file);
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("تعذر تجهيز مساحة عرض الصورة.");
-      context.drawImage(bitmap, 0, 0);
-      bitmap.close();
-      stopSharing();
-      setCaptured(true);
-      setMessage("تم فتح الصورة. اسحب بالماوس حول النص المطلوب ثم اضغط استخراج النص.");
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "تعذر فتح الصورة المحددة.");
-      setError(true);
-    }
-  }
-
-  function captureFrame() {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas || !video.videoWidth || !video.videoHeight) {
-      setMessage("انتظر حتى تظهر معاينة الشاشة ثم حاول مرة أخرى.");
-      setError(true);
-      return;
-    }
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    setCaptured(true);
-    setSelection(null);
-    setText("");
-    stopSharing();
-    setMessage("اسحب بالماوس لتحديد مستطيل حول النص الذي تريد استخراجه.");
-    setError(false);
-  }
-
-  function getPoint(event: PointerEvent<HTMLCanvasElement>) {
-    const canvas = canvasRef.current;
-    if (!canvas) return { x: 0, y: 0 };
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * canvas.width / rect.width)),
-      y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * canvas.height / rect.height)),
-    };
-  }
-
-  function onPointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (!captured || busy) return;
-    const point = getPoint(event);
-    dragStartRef.current = point;
-    setSelection({ x: point.x, y: point.y, width: 0, height: 0 });
-    setDragging(true);
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-
-  function onPointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (!dragging || !dragStartRef.current) return;
-    const point = getPoint(event);
-    const start = dragStartRef.current;
-    setSelection({
-      x: Math.min(start.x, point.x),
-      y: Math.min(start.y, point.y),
-      width: Math.abs(point.x - start.x),
-      height: Math.abs(point.y - start.y),
-    });
-  }
-
-  function onPointerUp(event: React.PointerEvent<HTMLCanvasElement>) {
-    if (!dragging || !dragStartRef.current) return;
-    onPointerMove(event);
-    setDragging(false);
-    dragStartRef.current = null;
-  }
-
-  async function recognizeSelection() {
-    const canvas = canvasRef.current;
-    if (!canvas || !selection || selection.width < 8 || selection.height < 8) {
-      setMessage("حدد منطقة أكبر تحتوي على النص أولاً.");
-      setError(true);
-      return;
-    }
-    setBusy(true);
-    setProgress(0);
-    setText("");
-    setMessage("جارٍ تحميل بيانات اللغة العربية والإنجليزية وقراءة النص...");
-    setError(false);
-    setCopied(false);
-    let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
-    try {
-      const crop = document.createElement("canvas");
-      crop.width = Math.round(selection.width);
-      crop.height = Math.round(selection.height);
-      const context = crop.getContext("2d");
-      if (!context) throw new Error("تعذر تجهيز المنطقة المحددة.");
-      context.drawImage(
-        canvas,
-        Math.round(selection.x), Math.round(selection.y),
-        Math.round(selection.width), Math.round(selection.height),
-        0, 0, crop.width, crop.height,
-      );
-      worker = await createWorker("ara+eng", 1, {
-        logger: (event) => {
-          if (typeof event.progress === "number") setProgress(Math.round(event.progress * 100));
-          if (event.status) setMessage(event.status === "recognizing text" ? "جارٍ التعرف على النص..." : "جارٍ تجهيز محرك القراءة...");
-        },
-      });
-      const result = await worker.recognize(crop);
-      const extracted = result.data.text.trim();
-      setText(extracted);
-      setProgress(100);
-      setMessage(extracted ? "اكتمل استخراج النص. يمكنك مراجعته وتعديله ثم نسخه." : "لم يتم العثور على نص واضح في المنطقة المحددة. جرّب تحديد منطقة أكبر أو أوضح.");
-      setError(!extracted);
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "حدث خطأ أثناء قراءة الصورة.");
-      setError(true);
-    } finally {
-      if (worker) await worker.terminate();
-      setBusy(false);
-    }
-  }
-
-  async function copyText() {
-    if (!text.trim()) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setMessage("تم نسخ النص إلى الحافظة. يمكنك لصقه في أي برنامج.");
-      setError(false);
-    } catch {
-      setMessage("لم يسمح المتصفح بالنسخ التلقائي. حدد النص في المربع وانسخه باستخدام Ctrl + C.");
-      setError(true);
-    }
-  }
-
-  const canvas = canvasRef.current;
-  const overlay = selection && canvas ? {
-    left: `${selection.x / canvas.width * 100}%`,
-    top: `${selection.y / canvas.height * 100}%`,
-    width: `${selection.width / canvas.width * 100}%`,
-    height: `${selection.height / canvas.height * 100}%`,
-  } : null;
+  const overlays = canvas ? selections.map((area, index) => ({
+    index,
+    left: `${area.x / canvas.width * 100}%`,
+    top: `${area.y / canvas.height * 100}%`,
+    width: `${area.width / canvas.width * 100}%`,
+    height: `${area.height / canvas.height * 100}%`,
+  })) : [];
 
   return (
     <main className="page" dir="rtl">
@@ -258,7 +116,7 @@ export default function ScreenTextExtractor() {
 
       <section className="panel">
         <h2>2. تحديد منطقة النص</h2>
-        <p className="muted">بعد التقاط الصورة، اسحب بالماوس فوق النص المطلوب. يمكنك إعادة التحديد في أي وقت.</p>
+        <p className="muted">اسحب بالماوس لتحديد مربع لكل حقل تريد قراءته (مثل الاسم وتاريخ الميلاد ورقم الجواز). يمكنك إضافة عدة مربعات، وسيُقرأ النص حسب ترتيب رسمها.</p>
         <div style={{ position: "relative", width: "100%", overflow: "hidden", border: captured ? "1px solid #cbd6e2" : "none", borderRadius: 10, lineHeight: 0, touchAction: "none", display: captured ? "block" : "none" }}>
           <canvas
             ref={canvasRef}
@@ -268,14 +126,16 @@ export default function ScreenTextExtractor() {
             onPointerCancel={onPointerUp}
             style={{ display: "block", width: "100%", height: "auto", cursor: busy ? "wait" : "crosshair", touchAction: "none" }}
           />
-          {overlay && (
-            <div style={{ position: "absolute", ...overlay, border: "2px solid #16a34a", background: "#16a34a22", pointerEvents: "none", boxSizing: "border-box" }} />
-          )}
+          {overlays.map((area) => (
+            <div key={area.index} style={{ position: "absolute", left: area.left, top: area.top, width: area.width, height: area.height, border: "2px solid #16a34a", background: "#16a34a22", pointerEvents: "none", boxSizing: "border-box", display: "flex", alignItems: "flex-start", justifyContent: "flex-start" }}>
+              <span style={{ background: "#16a34a", color: "white", font: "bold 12px Arial", padding: "2px 5px", lineHeight: 1.3 }}>{area.index + 1}</span>
+            </div>
+          ))}
         </div>
         {!captured && <div style={{ padding: 30, border: "1px dashed #b8c8d9", borderRadius: 12, textAlign: "center", color: "#63758b", background: "#f9fbfd" }}>ابدأ مشاركة الشاشة ثم التقط صورة لعرضها هنا.</div>}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
-          <button type="button" className="button" style={{ width: "auto", flex: "1 1 220px", marginTop: 0 }} onClick={recognizeSelection} disabled={!captured || !selection || selection.width < 8 || selection.height < 8 || busy}>استخراج النص من المنطقة المحددة</button>
-          <button type="button" className="add-button" onClick={() => { setSelection(null); setText(""); }} disabled={!captured || busy}>مسح التحديد والنتيجة</button>
+          <button type="button" className="button" style={{ width: "auto", flex: "1 1 220px", marginTop: 0 }} onClick={recognizeSelection} disabled={!captured || !selections.some((area) => area.width >= 8 && area.height >= 8) || busy}>استخراج النص من جميع المربعات</button>
+          <button type="button" className="add-button" onClick={() => { setSelections([]); setText(""); }} disabled={!captured || busy}>مسح التحديد والنتيجة</button>
         </div>
         {busy && <div style={{ marginTop: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 7 }}><span>تقدم المعالجة</span><strong>{progress}%</strong></div>
