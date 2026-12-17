@@ -149,8 +149,6 @@ export default function RCPreview() {
   const [inhFileName, setInhFileName] = useState("");
   const [roomMoves, setRoomMoves] = useState<RoomMove[]>([]);
   const [rmvFileName, setRmvFileName] = useState("");
-  const [resultMoveInfo, setResultMoveInfo] = useState<Record<string, RoomMoveMatch>>({});
-  const [results, setResults] = useState<SharedFolderEntry[]>([]);
   const [guestRegistrationMatches, setGuestRegistrationMatches] = useState<GuestRegistrationMatch[]>([]);
   const [selected, setSelected] = useState<SharedFolderEntry | null>(null);
   const [pdfData, setPdfData] = useState<Uint8Array | null>(null);
@@ -228,7 +226,6 @@ export default function RCPreview() {
       setInhGuests(guests);
       setInhFileName(file.name);
       setRequestedRooms([]);
-      setResults([]);
       setMessage("تم استخراج " + guests.length + " سجل غرفة من " + file.name + ". أدخل أرقام الغرف لعرض بياناتها.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر قراءة ملف INH.");
@@ -251,7 +248,6 @@ export default function RCPreview() {
       if (!moves.length) throw new Error("لم يتم العثور على حركات نقل غرف في التقرير. تأكد أن الملف هو تقرير Room Moves قابل لاستخراج النص.");
       setRoomMoves(moves);
       setRmvFileName(file.name);
-      setResultMoveInfo({});
       setMessage("تم استخراج " + moves.length + " حركة نقل غرفة من " + file.name + ".");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر قراءة تقرير Room Moves.");
@@ -308,8 +304,6 @@ export default function RCPreview() {
       }
       const matches = [...allMatches.values()];
       setGuestRegistrationMatches(guestMatches);
-      setResultMoveInfo(moveInfo);
-      setResults(matches);
       setSelected(null); setPdfData(null); setPageCount(0);
       setMessage("الغرف المطلوبة: " + requested.join("، ") + " — سجلات INH المطابقة: " + selectedGuests.length + " — ملفات RC المطابقة: " + matches.length + (moveMatches ? " — ملفات تم العثور عليها عبر Room Move: " + moveMatches : "") + (roomMoves.length ? "" : " — ارفع تقرير RMV لتفعيل البحث عن الغرف السابقة."));
     } catch (error) {
