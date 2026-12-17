@@ -84,7 +84,7 @@ async function parseInhPdf(file: File): Promise<InhGuest[]> {
 
 
 function arrivalDateValue(value: string): number {
-  const match = value.match(/^(\\d{2})-(\\d{2})-(\\d{2})$/);
+  const match = value.match(/^(\d{2})-(\d{2})-(\d{2})$/);
   if (!match) return Number.NaN;
   const [, day, month, year] = match;
   return Date.UTC(2000 + Number(year), Number(month) - 1, Number(day));
