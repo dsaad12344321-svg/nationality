@@ -119,17 +119,25 @@ export function FileLibraryProvider({ children }: { children: ReactNode }) {
 
   const setFolderFiles = useCallback((kind: SharedFolderKind, files: File[]) => {
     const prefix = kind + "|";
-    for (const key of [...browserFiles.current.keys()]) if (key.startsWith(prefix)) browserFiles.current.delete(key);
-    const entries = files.filter(file => file instanceof File).map((file, index) => {
+    const current = kind === "reservations" ? folderStateRef.current.reservations : folderStateRef.current.registrations;
+    const merged = new Map<string, File>();
+    for (const entry of current.entries) {
+      const existing = browserFiles.current.get(prefix + entry.path);
+      if (existing) merged.set(entry.path, existing);
+    }
+    for (const file of files.filter(item => item instanceof File)) {
       const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-      const path = relativePath || file.name || String(index);
+      merged.set(relativePath || file.name, file);
+    }
+    for (const key of [...browserFiles.current.keys()]) if (key.startsWith(prefix)) browserFiles.current.delete(key);
+    const allFiles = [...merged.entries()];
+    const entries = allFiles.map(([path, file]) => {
       browserFiles.current.set(prefix + path, file);
-      return { path, relativePath, name: file.name, size: file.size, mtimeMs: file.lastModified, rootPath: "browser-session" };
+      return { path, relativePath: path, name: file.name, size: file.size, mtimeMs: file.lastModified, rootPath: "browser-session" };
     });
-    void savePersistentFiles(kind === "reservations" ? "shared-reservations" : "shared-registration", files).catch(error => console.warn("تعذر حفظ الملفات المشتركة محليًا:", error));
-    const label = files[0] && (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath
-      ? (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath.split("/")[0]
-      : "ملفات محددة من المتصفح";
+    void savePersistentFiles(kind === "reservations" ? "shared-reservations" : "shared-registration", allFiles.map(([, file]) => file)).catch(error => console.warn("تعذر حفظ الملفات المشتركة محليًا:", error));
+    const folderLabel = allFiles.find(([path]) => path.includes("/"))?.[0].split("/")[0];
+    const label = folderLabel || (entries.length ? "ملفات PDF محددة من المتصفح" : "");
     updateFolder(kind, () => ({ path: label, entries, loading: false, loaded: true, error: "" }));
     return entries;
   }, [updateFolder, savePersistentFiles]);
