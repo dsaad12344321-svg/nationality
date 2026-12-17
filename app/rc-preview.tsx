@@ -13,6 +13,7 @@ type InhGuest = {
 
 type RoomMove = { name: string; oldRoom: string; newRoom: string };
 type RoomMoveMatch = { oldRoom: string; currentRoom: string; guestName: string };
+type GuestRegistrationMatch = { guest: InhGuest; files: Array<{ entry: SharedFolderEntry; moveInfo?: RoomMoveMatch }> };
 
 function normalizeRoom(value: string) {
   const digits = value.replace(/\D/g, "");
@@ -150,6 +151,7 @@ export default function RCPreview() {
   const [rmvFileName, setRmvFileName] = useState("");
   const [resultMoveInfo, setResultMoveInfo] = useState<Record<string, RoomMoveMatch>>({});
   const [results, setResults] = useState<SharedFolderEntry[]>([]);
+  const [guestRegistrationMatches, setGuestRegistrationMatches] = useState<GuestRegistrationMatch[]>([]);
   const [selected, setSelected] = useState<SharedFolderEntry | null>(null);
   const [pdfData, setPdfData] = useState<Uint8Array | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
@@ -205,13 +207,12 @@ export default function RCPreview() {
   }, [query, inhGuests]);
   const visibleRoomGroups = useMemo(() => {
     const groups = new Map<string, InhGuest[]>();
-    for (const guest of visibleGuests) {
-      const group = groups.get(guest.room) || [];
-      group.push(guest);
-      groups.set(guest.room, group);
+    for (const room of requestedRooms) {
+      const guests = visibleGuests.filter((guest) => guest.room === room);
+      if (guests.length) groups.set(room, guests);
     }
     return [...groups.entries()].map(([room, guests]) => ({ room, guests }));
-  }, [visibleGuests]);
+  }, [visibleGuests, requestedRooms]);
 
   async function uploadInh(file?: File) {
     if (!file) return;
@@ -280,46 +281,39 @@ export default function RCPreview() {
   function searchRooms() {
     try {
       const requested = parseRoomQuery(query);
-      if (!requested.length) {
-        setMessage("أدخل رقم غرفة أو نطاقًا مثل 1077-1085.");
-        return;
-      }
+      if (!requested.length) { setMessage("أدخل رقم غرفة أو نطاقًا مثل 1077-1085."); return; }
       setRequestedRooms(requested);
       const wanted = new Set(requested);
-      const directMatches = pdfEntries.filter((entry) => roomsInFilename(entry.relativePath || entry.name).some((room) => wanted.has(room)));
-      const matchedEntries = new Map<string, SharedFolderEntry>();
-      const moveInfo: Record<string, RoomMoveMatch> = {};
-      directMatches.forEach((entry) => matchedEntries.set(entry.path, entry));
-      let moveMatches = 0;
       const selectedGuests = inhGuests.filter((guest) => wanted.has(guest.room));
-      if (roomMoves.length) {
-        for (const guest of selectedGuests) {
-          const guestName = normalizeGuestName(guest.name);
-          const move = roomMoves.find((item) =>
-            item.newRoom === guest.room && normalizeGuestName(item.name) === guestName
-          );
-          if (!move) continue;
-          const oldRoomFiles = pdfEntries.filter((entry) =>
-            roomsInFilename(entry.relativePath || entry.name).includes(move.oldRoom)
-          );
-          for (const entry of oldRoomFiles) {
-            if (!matchedEntries.has(entry.path)) {
-              matchedEntries.set(entry.path, entry);
-              moveInfo[entry.path] = { oldRoom: move.oldRoom, currentRoom: guest.room, guestName: guest.name };
-              moveMatches++;
+      const allMatches = new Map<string, SharedFolderEntry>();
+      const moveInfo: Record<string, RoomMoveMatch> = {};
+      const guestMatches: GuestRegistrationMatch[] = [];
+      let moveMatches = 0;
+      for (const room of requested) {
+        for (const guest of selectedGuests.filter((item) => item.room === room)) {
+          const filesForGuest = new Map<string, { entry: SharedFolderEntry; moveInfo?: RoomMoveMatch }>();
+          const directFiles = pdfEntries.filter((entry) => roomsInFilename(entry.relativePath || entry.name).includes(room));
+          for (const entry of directFiles) { filesForGuest.set(entry.path, { entry }); allMatches.set(entry.path, entry); }
+          const move = roomMoves.find((item) => item.newRoom === guest.room && normalizeGuestName(item.name) === normalizeGuestName(guest.name));
+          if (move) {
+            const oldRoomFiles = pdfEntries.filter((entry) => roomsInFilename(entry.relativePath || entry.name).includes(move.oldRoom));
+            for (const entry of oldRoomFiles) {
+              const info = { oldRoom: move.oldRoom, currentRoom: guest.room, guestName: guest.name };
+              if (!filesForGuest.has(entry.path)) { filesForGuest.set(entry.path, { entry, moveInfo: info }); moveInfo[entry.path] = info; moveMatches++; }
+              allMatches.set(entry.path, entry);
             }
           }
+          guestMatches.push({ guest, files: [...filesForGuest.values()] });
         }
       }
-      const matches = [...matchedEntries.values()];
+      const matches = [...allMatches.values()];
+      setGuestRegistrationMatches(guestMatches);
       setResultMoveInfo(moveInfo);
       setResults(matches);
-      setSelected(null);
-      setPdfData(null);
-      setPageCount(0);
-      const guestMatches = selectedGuests.length;
-      setMessage("الغرف المطلوبة: " + requested.join("، ") + " — سجلات INH المطابقة: " + guestMatches + " — ملفات RC المطابقة: " + matches.length + (moveMatches ? " — ملفات تم العثور عليها عبر Room Move: " + moveMatches : "") + (roomMoves.length ? "" : " — ارفع تقرير RMV لتفعيل البحث عن الغرف السابقة."));
+      setSelected(null); setPdfData(null); setPageCount(0);
+      setMessage("الغرف المطلوبة: " + requested.join("، ") + " — سجلات INH المطابقة: " + selectedGuests.length + " — ملفات RC المطابقة: " + matches.length + (moveMatches ? " — ملفات تم العثور عليها عبر Room Move: " + moveMatches : "") + (roomMoves.length ? "" : " — ارفع تقرير RMV لتفعيل البحث عن الغرف السابقة."));
     } catch (error) {
+      setGuestRegistrationMatches([]);
       setMessage(error instanceof Error ? error.message : "تعذر تنفيذ البحث.");
     }
   }
@@ -496,47 +490,39 @@ export default function RCPreview() {
       {visibleGuests.length > 0 && (
         <div className="towel-results">
           <h3>بيانات الغرف من INH ({visibleRoomGroups.length})</h3>
-          <div className="folder-results" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+          <div style={{ display: "grid", gap: 14 }}>
             {visibleRoomGroups.map((group) => (
               <article key={group.room} className="folder-result" style={{ border: "1px solid #d5e3d8", borderRadius: 12, padding: 14, background: "#f7fbf8" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", marginBottom: 10 }}>
-                  <strong style={{ fontSize: 18 }}>غرفة {group.room}</strong>
-                  <span style={{ color: "#16803d", fontWeight: 800 }}>INH</span>
+                  <strong style={{ fontSize: 19 }}>غرفة {group.room}</strong><span style={{ color: "#16803d", fontWeight: 800 }}>INH</span>
                 </div>
-                {group.guests.map((guest, index) => (
-                  <div key={group.room + "-" + index} style={{ borderTop: index ? "1px solid #d5e3d8" : "none", paddingTop: index ? 10 : 0, marginTop: index ? 10 : 0 }}>
+                {group.guests.map((guest, index) => {
+                  const registration = guestRegistrationMatches.find((item) => item.guest.room === guest.room && item.guest.name === guest.name);
+                  return <div key={group.room + "-" + index} style={{ borderTop: index ? "1px solid #d5e3d8" : "none", paddingTop: index ? 12 : 0, marginTop: index ? 12 : 0 }}>
                     <div style={{ color: "#16803d", fontWeight: 800, fontSize: 17, marginBottom: 10 }}>{guest.name}</div>
                     <div style={{ display: "grid", gap: 6, fontSize: 14 }}>
-                      <div><strong>رقم الغرفة:</strong> {guest.room}</div>
-                      <div><strong>الشركة:</strong> {guest.company || "غير محددة"}</div>
-                      <div><strong>تاريخ الوصول:</strong> {guest.arrival}</div>
-                      <div><strong>تاريخ المغادرة:</strong> {guest.departure}</div>
+                      <div><strong>رقم الغرفة:</strong> {guest.room}</div><div><strong>الشركة:</strong> {guest.company || "غير محددة"}</div><div><strong>تاريخ الوصول:</strong> {guest.arrival}</div><div><strong>تاريخ المغادرة:</strong> {guest.departure}</div>
                     </div>
-                  </div>
-                ))}
+                    <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
+                      {registration?.files.length ? registration.files.map(({ entry, moveInfo }) => (
+                        <details key={entry.path} className="folder-result" style={{ background: "white", border: "1px solid #dce5e8", borderRadius: 9, padding: 10 }}>
+                          <summary style={{ cursor: "pointer", fontWeight: 700, direction: "ltr", textAlign: "left" }}>{entry.relativePath || entry.name}</summary>
+                          <div style={{ marginTop: 8, display: "grid", gap: 6 }}>
+                            <p className="muted">الغرف في اسم الملف: {roomsInFilename(entry.relativePath || entry.name).join("، ")}</p>
+                            {moveInfo && <p className="muted" style={{ color: "#9a6700", fontWeight: 700 }}>تم العثور عليه عبر نقل الغرفة: {moveInfo.oldRoom} ← {moveInfo.currentRoom} ({moveInfo.guestName})</p>}
+                            <button type="button" className="add-button" disabled={busy} onClick={() => void openPreview(entry)}>{selected?.path === entry.path ? "الملف المحدد" : "فتح المعاينة"}</button>
+                          </div>
+                        </details>
+                      )) : <p className="muted" style={{ fontSize: 13 }}>لا يوجد ملف Registration Card مطابق لهذه الغرفة ضمن المجلدات المضافة.</p>}
+                    </div>
+                  </div>;
+                })}
               </article>
             ))}
           </div>
         </div>
       )}
-      {requestedRooms.length > 0 && visibleGuests.length === 0 && inhGuests.length > 0 && (
-        <div className="notice">لم يتم العثور على بيانات INH للغرف المحددة داخل الملف المرفوع.</div>
-      )}
-      {results.length > 0 && (
-        <div className="towel-results">
-          <h3>ملفات Registration Card المطابقة ({results.length})</h3>
-          <div className="folder-results">
-            {results.map((entry) => (
-              <div className="folder-result" key={entry.path}>
-                <div className="folder-result-top">
-                  <div><strong dir="ltr">{entry.relativePath || entry.name}</strong><p className="muted">الغرف في اسم الملف: {roomsInFilename(entry.relativePath || entry.name).join("، ")}</p>{resultMoveInfo[entry.path] && <p className="muted" style={{ color: "#9a6700", fontWeight: 700 }}>تم العثور عليه عبر نقل الغرفة: {resultMoveInfo[entry.path].oldRoom} ← {resultMoveInfo[entry.path].currentRoom} ({resultMoveInfo[entry.path].guestName})</p>}</div>
-                  <button type="button" className="add-button" disabled={busy} onClick={() => void openPreview(entry)}>{selected?.path === entry.path ? "الملف المحدد" : "فتح المعاينة"}</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {requestedRooms.length > 0 && visibleGuests.length === 0 && inhGuests.length > 0 && <div className="notice">لم يتم العثور على بيانات INH للغرف المحددة داخل الملف المرفوع.</div>}
       {selected && pdfData && (
         <div ref={previewSectionRef} className="towel-results" style={{ scrollMarginTop: 18 }}>
           <div className="section-heading">
