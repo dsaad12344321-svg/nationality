@@ -11,6 +11,9 @@ type InhGuest = {
   departure: string;
 };
 
+type RoomMove = { name: string; oldRoom: string; newRoom: string };
+type RoomMoveMatch = { oldRoom: string; currentRoom: string; guestName: string };
+
 function normalizeRoom(value: string) {
   const digits = value.replace(/\D/g, "");
   return digits.length === 3 || digits.length === 4 ? digits.padStart(4, "0") : "";
@@ -83,6 +86,53 @@ async function parseInhPdf(file: File): Promise<InhGuest[]> {
 }
 
 
+function normalizeGuestName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/^\\*+/, "")
+    .replace(/[,.;]/g, " ")
+    .toLowerCase()
+    .split(/\\s+/)
+    .filter((part) => part && !/^(mr|mrs|ms|miss|dr)$/.test(part))
+    .join(" ")
+    .trim();
+}
+
+async function parseRoomMovesPdf(file: File): Promise<RoomMove[]> {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjs.getDocument({ data: bytes }).promise;
+  const moves: RoomMove[] = [];
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+    const page = await pdf.getPage(pageNumber);
+    const text = await page.getTextContent();
+    const rows: Array<{ y: number; items: Array<{ x: number; text: string }> }> = [];
+    for (const raw of text.items) {
+      if (!("str" in raw) || !raw.str.trim() || !("transform" in raw)) continue;
+      const item = raw as typeof raw & { transform: number[] };
+      const x = item.transform[4];
+      const y = item.transform[5];
+      let row = rows.find((candidate) => Math.abs(candidate.y - y) <= 2.5);
+      if (!row) {
+        row = { y, items: [] };
+        rows.push(row);
+      }
+      row.items.push({ x, text: item.str.trim() });
+    }
+    for (const row of rows) {
+      const items = row.items.sort((a, b) => a.x - b.x);
+      const name = items.filter((item) => item.x >= 70 && item.x < 190).map((item) => item.text).join(" ").replace(/\\s+/g, " ").trim();
+      const oldRoomItem = items.find((item) => item.x >= 420 && item.x < 490 && /^\\d{4}$/.test(item.text));
+      const newRoomItem = items.find((item) => item.x >= 530 && item.x < 600 && /^\\d{4}$/.test(item.text));
+      if (!name || !oldRoomItem || !newRoomItem || !normalizeGuestName(name)) continue;
+      moves.push({ name, oldRoom: oldRoomItem.text, newRoom: newRoomItem.text });
+    }
+  }
+  return moves;
+}
+
 function arrivalDateValue(value: string): number {
   const match = value.match(/^(\d{2})-(\d{2})-(\d{2})$/);
   if (!match) return Number.NaN;
@@ -96,6 +146,9 @@ export default function RCPreview() {
   const [requestedRooms, setRequestedRooms] = useState<string[]>([]);
   const [inhGuests, setInhGuests] = useState<InhGuest[]>([]);
   const [inhFileName, setInhFileName] = useState("");
+  const [roomMoves, setRoomMoves] = useState<RoomMove[]>([]);
+  const [rmvFileName, setRmvFileName] = useState("");
+  const [resultMoveInfo, setResultMoveInfo] = useState<Record<string, RoomMoveMatch>>({});
   const [results, setResults] = useState<SharedFolderEntry[]>([]);
   const [selected, setSelected] = useState<SharedFolderEntry | null>(null);
   const [pdfData, setPdfData] = useState<Uint8Array | null>(null);
@@ -105,6 +158,7 @@ export default function RCPreview() {
   const [message, setMessage] = useState("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const inhInputRef = useRef<HTMLInputElement>(null);
+  const rmvInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const previewSectionRef = useRef<HTMLDivElement>(null);
   const previewReturnScrollYRef = useRef(0);
@@ -174,6 +228,29 @@ export default function RCPreview() {
     }
   }
 
+  async function uploadRmv(file?: File) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setMessage("يرجى اختيار تقرير Room Moves بصيغة PDF.");
+      return;
+    }
+    setBusy(true);
+    setMessage("جارٍ قراءة تقرير Room Moves...");
+    try {
+      const moves = await parseRoomMovesPdf(file);
+      if (!moves.length) throw new Error("لم يتم العثور على حركات نقل غرف في التقرير. تأكد أن الملف هو تقرير Room Moves قابل لاستخراج النص.");
+      setRoomMoves(moves);
+      setRmvFileName(file.name);
+      setResultMoveInfo({});
+      setMessage("تم استخراج " + moves.length + " حركة نقل غرفة من " + file.name + ".");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "تعذر قراءة تقرير Room Moves.");
+    } finally {
+      setBusy(false);
+      if (rmvInputRef.current) rmvInputRef.current.value = "";
+    }
+  }
+
   async function chooseFolder() {
     if (!window.desktopBridge) {
       folderInputRef.current?.click();
@@ -200,13 +277,39 @@ export default function RCPreview() {
       }
       setRequestedRooms(requested);
       const wanted = new Set(requested);
-      const matches = pdfEntries.filter((entry) => roomsInFilename(entry.relativePath || entry.name).some((room) => wanted.has(room)));
+      const directMatches = pdfEntries.filter((entry) => roomsInFilename(entry.relativePath || entry.name).some((room) => wanted.has(room)));
+      const matchedEntries = new Map<string, SharedFolderEntry>();
+      const moveInfo: Record<string, RoomMoveMatch> = {};
+      directMatches.forEach((entry) => matchedEntries.set(entry.path, entry));
+      let moveMatches = 0;
+      const selectedGuests = inhGuests.filter((guest) => wanted.has(guest.room));
+      if (roomMoves.length) {
+        for (const guest of selectedGuests) {
+          const guestName = normalizeGuestName(guest.name);
+          const move = roomMoves.find((item) =>
+            item.newRoom === guest.room && normalizeGuestName(item.name) === guestName
+          );
+          if (!move) continue;
+          const oldRoomFiles = pdfEntries.filter((entry) =>
+            roomsInFilename(entry.relativePath || entry.name).includes(move.oldRoom)
+          );
+          for (const entry of oldRoomFiles) {
+            if (!matchedEntries.has(entry.path)) {
+              matchedEntries.set(entry.path, entry);
+              moveInfo[entry.path] = { oldRoom: move.oldRoom, currentRoom: guest.room, guestName: guest.name };
+              moveMatches++;
+            }
+          }
+        }
+      }
+      const matches = [...matchedEntries.values()];
+      setResultMoveInfo(moveInfo);
       setResults(matches);
       setSelected(null);
       setPdfData(null);
       setPageCount(0);
-      const guestMatches = inhGuests.filter((guest) => wanted.has(guest.room)).length;
-      setMessage("الغرف المطلوبة: " + requested.join("، ") + " — سجلات INH المطابقة: " + guestMatches + " — ملفات RC المطابقة: " + matches.length);
+      const guestMatches = selectedGuests.length;
+      setMessage("الغرف المطلوبة: " + requested.join("، ") + " — سجلات INH المطابقة: " + guestMatches + " — ملفات RC المطابقة: " + matches.length + (moveMatches ? " — ملفات تم العثور عليها عبر Room Move: " + moveMatches : "") + (roomMoves.length ? "" : " — ارفع تقرير RMV لتفعيل البحث عن الغرف السابقة."));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "تعذر تنفيذ البحث.");
     }
@@ -318,6 +421,11 @@ export default function RCPreview() {
         <p className="saved-hint">{inhFileName ? "الملف المرفوع: " + inhFileName + " — السجلات المستخرجة: " + inhGuests.length : "اختر ملف inh.pdf لاستخراج رقم الغرفة والاسم والشركة وتاريخي الوصول والمغادرة."}</p>
       </div>
       <div className="upload" style={{ marginTop: 12 }}>
+        <label>تقرير نقل الغرف Room Moves (RMV PDF)</label>
+        <input ref={rmvInputRef} type="file" accept="application/pdf,.pdf" onChange={(event) => void uploadRmv(event.target.files?.[0])} />
+        <p className="saved-hint">{rmvFileName ? "التقرير المرفوع: " + rmvFileName + " — حركات النقل المستخرجة: " + roomMoves.length : "ارفع rmv.pdf لتمكين البحث عن Registration Card باستخدام رقم الغرفة القديمة عند عدم وجود ملف للغرفة الحالية."}</p>
+      </div>
+      <div className="upload" style={{ marginTop: 12 }}>
         <label>مجلد نماذج التسجيل PDF</label>
         <button type="button" className="add-button" onClick={chooseFolder}>{typeof window !== "undefined" && !window.desktopBridge ? "اختيار / تغيير مجلد النماذج من المتصفح" : "اختيار / تغيير مجلد النماذج"}</button>
         {(typeof window === "undefined" || !window.desktopBridge) && <>
@@ -391,7 +499,7 @@ export default function RCPreview() {
             {results.map((entry) => (
               <div className="folder-result" key={entry.path}>
                 <div className="folder-result-top">
-                  <div><strong dir="ltr">{entry.relativePath || entry.name}</strong><p className="muted">الغرف في اسم الملف: {roomsInFilename(entry.relativePath || entry.name).join("، ")}</p></div>
+                  <div><strong dir="ltr">{entry.relativePath || entry.name}</strong><p className="muted">الغرف في اسم الملف: {roomsInFilename(entry.relativePath || entry.name).join("، ")}</p>{resultMoveInfo[entry.path] && <p className="muted" style={{ color: "#9a6700", fontWeight: 700 }}>تم العثور عليه عبر نقل الغرفة: {resultMoveInfo[entry.path].oldRoom} ← {resultMoveInfo[entry.path].currentRoom} ({resultMoveInfo[entry.path].guestName})</p>}</div>
                   <button type="button" className="add-button" disabled={busy} onClick={() => void openPreview(entry)}>{selected?.path === entry.path ? "الملف المحدد" : "فتح المعاينة"}</button>
                 </div>
               </div>
