@@ -89,11 +89,11 @@ async function parseInhPdf(file: File): Promise<InhGuest[]> {
 function normalizeGuestName(value: string): string {
   return value
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
-    .replace(/^\\*+/, "")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/^\*+/, "")
     .replace(/[,.;]/g, " ")
     .toLowerCase()
-    .split(/\\s+/)
+    .split(/\s+/)
     .filter((part) => part && !/^(mr|mrs|ms|miss|dr)$/.test(part))
     .join(" ")
     .trim();
@@ -123,9 +123,9 @@ async function parseRoomMovesPdf(file: File): Promise<RoomMove[]> {
     }
     for (const row of rows) {
       const items = row.items.sort((a, b) => a.x - b.x);
-      const name = items.filter((item) => item.x >= 70 && item.x < 190).map((item) => item.text).join(" ").replace(/\\s+/g, " ").trim();
-      const oldRoomItem = items.find((item) => item.x >= 420 && item.x < 490 && /^\\d{4}$/.test(item.text));
-      const newRoomItem = items.find((item) => item.x >= 530 && item.x < 600 && /^\\d{4}$/.test(item.text));
+      const name = items.filter((item) => item.x >= 70 && item.x < 190).map((item) => item.text).join(" ").replace(/\s+/g, " ").trim();
+      const oldRoomItem = items.find((item) => item.x >= 420 && item.x < 490 && /^\d{4}$/.test(item.text));
+      const newRoomItem = items.find((item) => item.x >= 530 && item.x < 600 && /^\d{4}$/.test(item.text));
       if (!name || !oldRoomItem || !newRoomItem || !normalizeGuestName(name)) continue;
       moves.push({ name, oldRoom: oldRoomItem.text, newRoom: newRoomItem.text });
     }
