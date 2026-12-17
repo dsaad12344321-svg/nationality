@@ -135,7 +135,10 @@ export default function RCPreview() {
     if (!arrivals.length) return null;
     const earliest = arrivals.reduce((a, b) => b.value < a.value ? b : a);
     const latest = arrivals.reduce((a, b) => b.value > a.value ? b : a);
-    return { earliest, latest };
+    const uniqueDates = [...new Map(arrivals.map((item) => [item.value, item])).values()]
+      .sort((a, b) => a.value - b.value)
+      .map((item) => item.date.slice(0, 5).replace("-", "/"));
+    return { earliest, latest, uniqueDates };
   }, [query, inhGuests]);
   const visibleRoomGroups = useMemo(() => {
     const groups = new Map<string, InhGuest[]>();
@@ -344,6 +347,8 @@ export default function RCPreview() {
           {typedArrivalRange && (
             <span className="muted" style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.7 }}>
               أقدم وصول: {typedArrivalRange.earliest.date} (غرفة {typedArrivalRange.earliest.room}) — أحدث وصول: {typedArrivalRange.latest.date} (غرفة {typedArrivalRange.latest.room})
+              <br />
+              تواريخ الوصول المميزة: {typedArrivalRange.uniqueDates.join(" - ")}
             </span>
           )}
         </label>
