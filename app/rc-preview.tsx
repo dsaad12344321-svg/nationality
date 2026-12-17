@@ -266,7 +266,6 @@ export default function RCPreview() {
       const path = await window.desktopBridge.selectFolder();
       if (!path) return;
       await setFolderPath("registration", path);
-      setResults([]);
       setSelected(null);
       setMessage("تم ربط مجلد نماذج التسجيل وتحديث فهرس الملفات.");
     } catch (error) {
@@ -295,7 +294,7 @@ export default function RCPreview() {
             const oldRoomFiles = pdfEntries.filter((entry) => roomsInFilename(entry.relativePath || entry.name).includes(move.oldRoom));
             for (const entry of oldRoomFiles) {
               const info = { oldRoom: move.oldRoom, currentRoom: guest.room, guestName: guest.name };
-              if (!filesForGuest.has(entry.path)) { filesForGuest.set(entry.path, { entry, moveInfo: info }); moveInfo[entry.path] = info; moveMatches++; }
+              if (!filesForGuest.has(entry.path)) { filesForGuest.set(entry.path, { entry, moveInfo: info }); moveMatches++; }
               allMatches.set(entry.path, entry);
             }
           }
@@ -430,7 +429,6 @@ export default function RCPreview() {
             const files = Array.from(event.target.files || []).filter(file => file.name.toLowerCase().endsWith(".pdf"));
             if (files.length) {
               const entries = setFolderFiles("registration", files);
-              setResults([]);
               setSelected(null);
               setPdfData(null);
               const folderName = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/")[0] || "مجلد جديد";
@@ -455,7 +453,6 @@ export default function RCPreview() {
               <button type="button" className="add-button" disabled={registrations.loading || (typeof window !== "undefined" && !!window.desktopBridge)} onClick={() => {
                 if (!window.confirm("هل تريد حذف مجلد " + folderName + " وجميع ملفات PDF الموجودة بداخله من المكتبة؟")) return;
                 void removeFolderFiles("registration", folderName).then(removed => {
-                  setResults([]);
                   setSelected(null);
                   setPdfData(null);
                   setMessage("تم حذف مجلد " + folderName + " وإزالة " + removed + " ملفًا من المكتبة.");
