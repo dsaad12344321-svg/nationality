@@ -141,7 +141,7 @@ function arrivalDateValue(value: string): number {
 }
 
 export default function RCPreview() {
-  const { registrations, setFolderPath, setFolderFiles, refreshFolder, readBytes } = useFileLibrary();
+  const { registrations, setFolderPath, setFolderFiles, removeFolderFiles, refreshFolder, readBytes } = useFileLibrary();
   const [query, setQuery] = useState("");
   const [requestedRooms, setRequestedRooms] = useState<string[]>([]);
   const [inhGuests, setInhGuests] = useState<InhGuest[]>([]);
@@ -169,6 +169,14 @@ export default function RCPreview() {
     () => registrations.entries.filter((entry) => entry.name.toLowerCase().endsWith(".pdf")),
     [registrations.entries],
   );
+  const registrationFolders = useMemo(() => {
+    const names = new Set<string>();
+    for (const entry of pdfEntries) {
+      const relative = entry.relativePath || entry.name;
+      names.add(relative.includes("/") ? relative.split("/")[0] : "ملفات بدون مجلد");
+    }
+    return [...names].sort((a, b) => a.localeCompare(b, "en"));
+  }, [pdfEntries]);
   const visibleGuests = useMemo(() => {
     if (!requestedRooms.length) return [];
     const wanted = new Set(requestedRooms);
@@ -427,41 +435,48 @@ export default function RCPreview() {
         <p className="saved-hint">{rmvFileName ? "التقرير المرفوع: " + rmvFileName + " — حركات النقل المستخرجة: " + roomMoves.length : "ارفع rmv.pdf لتمكين البحث عن Registration Card باستخدام رقم الغرفة القديمة عند عدم وجود ملف للغرفة الحالية."}</p>
       </div>
       <div className="upload" style={{ marginTop: 12 }}>
-        <label>مجلد نماذج التسجيل PDF</label>
-        <button type="button" className="add-button" onClick={chooseFolder}>{typeof window !== "undefined" && !window.desktopBridge ? "اختيار / تغيير مجلد النماذج من المتصفح" : "اختيار / تغيير مجلد النماذج"}</button>
-        {(typeof window === "undefined" || !window.desktopBridge) && <>
+        <label>مجلدات نماذج التسجيل PDF</label>
+        {(typeof window === "undefined" || !window.desktopBridge) ? <>
+          <button type="button" className="add-button" onClick={() => folderInputRef.current?.click()}>إضافة مجلد RC جديد</button>
           <input ref={folderInputRef} type="file" accept=".pdf,application/pdf" multiple {...({ webkitdirectory: "", directory: "" } as Record<string, string>)} onChange={(event) => {
-            const files = Array.from(event.target.files || []).filter(file => file.name.toLowerCase().endsWith(".pdf"));
-            if (files.length) {
-              setFolderFiles("registration", files);
-              setResults([]);
-              setSelected(null);
-              setPdfData(null);
-              setMessage("تم حفظ " + files.length + " ملف PDF من المجلد في التخزين المحلي للمتصفح. ستُستعاد الملفات تلقائيًا بعد Refresh أو إعادة فتح التطبيق.");
-            } else if (event.target.files?.length) {
-              setMessage("لم يتم العثور على ملفات PDF داخل المجلد المحدد.");
-            }
-            event.target.value = "";
-          }} style={{ display: "none" }} />
-          <label className="saved-hint">يمكنك اختيار مجلد كامل يحتوي على مجلدات تواريخ الوصول، أو إضافة ملفات PDF منفردة على دفعات. الملفات الجديدة تضاف إلى الملفات السابقة ولا تستبدلها، مع الاحتفاظ بمسارات المجلدات الفرعية.</label>
-          <button type="button" className="add-button" onClick={() => filesInputRef.current?.click()}>إضافة مجموعة ملفات PDF</button>
-          <input ref={filesInputRef} type="file" accept=".pdf,application/pdf" multiple onChange={(event) => {
             const files = Array.from(event.target.files || []).filter(file => file.name.toLowerCase().endsWith(".pdf"));
             if (files.length) {
               const entries = setFolderFiles("registration", files);
               setResults([]);
               setSelected(null);
               setPdfData(null);
-              setMessage("تمت إضافة " + files.length + " ملف PDF. إجمالي الملفات المحفوظة: " + entries.length + ". يمكنك إضافة دفعات أخرى دون حذف الملفات السابقة.");
+              const folderName = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/")[0] || "مجلد جديد";
+              setMessage("تمت إضافة مجلد " + folderName + " ويحتوي على " + files.length + " ملف PDF. إجمالي الملفات: " + entries.length + ". يمكنك إضافة مجلدات تواريخ أخرى.");
             } else if (event.target.files?.length) {
-              setMessage("لم يتم اختيار ملفات PDF صالحة.");
+              setMessage("لم يتم العثور على ملفات PDF داخل المجلد المحدد.");
             }
             event.target.value = "";
           }} style={{ display: "none" }} />
+          <p className="saved-hint">اختر مجلد تاريخ واحدًا في كل مرة، مثل 15-12، ثم اضغط «إضافة مجلد RC جديد» مرة أخرى لاختيار 13-12 أو 29-11. ستبقى المجلدات السابقة محفوظة ولن تُستبدل.</p>
+        </> : <>
+          <button type="button" className="add-button" onClick={chooseFolder}>اختيار مجلد RC الرئيسي</button>
+          <p className="saved-hint">في تطبيق سطح المكتب اختر المجلد الرئيسي الذي يحتوي على جميع مجلدات تواريخ الوصول.</p>
         </>}
-        <p className="saved-hint">{registrations.path ? registrations.path : "لم يتم اختيار مجلد نماذج التسجيل بعد."}</p>
-        <p className="saved-hint">{registrations.loading ? "جارٍ فهرسة الملفات..." : "ملفات PDF في الفهرس: " + pdfEntries.length}</p>
-        <button type="button" className="add-button" disabled={registrations.loading || !registrations.path || typeof window === "undefined" || !window.desktopBridge} onClick={() => void refreshFolder("registration").then(() => setMessage("تم تحديث فهرس ملفات PDF.")).catch(() => setMessage("تعذر تحديث الفهرس."))}>تحديث الفهرس</button>
+        <p className="saved-hint">{registrations.loading ? "جارٍ فهرسة الملفات..." : "إجمالي ملفات PDF: " + pdfEntries.length}</p>
+        {registrationFolders.length > 0 && <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+          <strong>المجلدات المضافة:</strong>
+          {registrationFolders.map((folderName) => {
+            const count = pdfEntries.filter(entry => (entry.relativePath || entry.name).split("/")[0] === folderName || (folderName === "ملفات بدون مجلد" && !(entry.relativePath || entry.name).includes("/"))).length;
+            return <div key={folderName} className="folder-result" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <div><strong dir="ltr">{folderName}</strong><p className="muted">{count} ملف PDF</p></div>
+              <button type="button" className="add-button" disabled={registrations.loading || (typeof window !== "undefined" && !!window.desktopBridge)} onClick={() => {
+                if (!window.confirm("هل تريد حذف مجلد " + folderName + " وجميع ملفات PDF الموجودة بداخله من المكتبة؟")) return;
+                void removeFolderFiles("registration", folderName).then(removed => {
+                  setResults([]);
+                  setSelected(null);
+                  setPdfData(null);
+                  setMessage("تم حذف مجلد " + folderName + " وإزالة " + removed + " ملفًا من المكتبة.");
+                }).catch(error => setMessage(error instanceof Error ? error.message : "تعذر حذف المجلد."));
+              }}>حذف المجلد</button>
+            </div>;
+          })}
+        </div>}
+        {registrations.path && <p className="saved-hint">{registrations.path}</p>}
       </div>
       <div className="uploads" style={{ marginTop: 16 }}>
         <label style={{ display: "grid", gap: 8, fontWeight: 700 }}>
