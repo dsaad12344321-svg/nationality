@@ -160,6 +160,7 @@ export default function RCPreview() {
   const inhInputRef = useRef<HTMLInputElement>(null);
   const rmvInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const filesInputRef = useRef<HTMLInputElement>(null);
   const previewSectionRef = useRef<HTMLDivElement>(null);
   const previewReturnScrollYRef = useRef(0);
   const previewWasOpenRef = useRef(false);
@@ -442,7 +443,21 @@ export default function RCPreview() {
             }
             event.target.value = "";
           }} style={{ display: "none" }} />
-          <label className="saved-hint">في المتصفح يمكنك اختيار مجلد Registration Card كاملًا. سيتم حفظ ملفات PDF داخله محليًا واستعادتها تلقائيًا بعد تحديث الصفحة أو إعادة فتح الموقع.</label>
+          <label className="saved-hint">يمكنك اختيار مجلد كامل يحتوي على مجلدات تواريخ الوصول، أو إضافة ملفات PDF منفردة على دفعات. الملفات الجديدة تضاف إلى الملفات السابقة ولا تستبدلها، مع الاحتفاظ بمسارات المجلدات الفرعية.</label>
+          <button type="button" className="add-button" onClick={() => filesInputRef.current?.click()}>إضافة مجموعة ملفات PDF</button>
+          <input ref={filesInputRef} type="file" accept=".pdf,application/pdf" multiple onChange={(event) => {
+            const files = Array.from(event.target.files || []).filter(file => file.name.toLowerCase().endsWith(".pdf"));
+            if (files.length) {
+              const entries = setFolderFiles("registration", files);
+              setResults([]);
+              setSelected(null);
+              setPdfData(null);
+              setMessage("تمت إضافة " + files.length + " ملف PDF. إجمالي الملفات المحفوظة: " + entries.length + ". يمكنك إضافة دفعات أخرى دون حذف الملفات السابقة.");
+            } else if (event.target.files?.length) {
+              setMessage("لم يتم اختيار ملفات PDF صالحة.");
+            }
+            event.target.value = "";
+          }} style={{ display: "none" }} />
         </>}
         <p className="saved-hint">{registrations.path ? registrations.path : "لم يتم اختيار مجلد نماذج التسجيل بعد."}</p>
         <p className="saved-hint">{registrations.loading ? "جارٍ فهرسة الملفات..." : "ملفات PDF في الفهرس: " + pdfEntries.length}</p>
