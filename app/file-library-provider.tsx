@@ -24,6 +24,7 @@ type FileLibraryContextValue = {
   refreshFolder: (kind: SharedFolderKind, rootPath?: string) => Promise<SharedFolderEntry[]>;
   setFolderPath: (kind: SharedFolderKind, rootPath: string) => Promise<SharedFolderEntry[]>;
   setFolderFiles: (kind: SharedFolderKind, files: File[]) => SharedFolderEntry[];
+  removeFolderFiles: (kind: SharedFolderKind, folderName: string) => Promise<number>;
   readBytes: (kind: SharedFolderKind, entry: SharedFolderEntry) => Promise<Uint8Array>;
   getFile: (kind: SharedFolderKind, entry: SharedFolderEntry) => Promise<File>;
   getFiles: (kind: SharedFolderKind, entries?: SharedFolderEntry[]) => Promise<File[]>;
@@ -142,6 +143,32 @@ export function FileLibraryProvider({ children }: { children: ReactNode }) {
     return entries;
   }, [updateFolder, savePersistentFiles]);
 
+  const removeFolderFiles = useCallback(async (kind: SharedFolderKind, folderName: string) => {
+    const prefix = kind + "|";
+    const current = kind === "reservations" ? folderStateRef.current.reservations : folderStateRef.current.registrations;
+    const kept = new Map<string, File>();
+    let removed = 0;
+    for (const entry of current.entries) {
+      const rootName = entry.relativePath.includes("/") ? entry.relativePath.split("/")[0] : entry.relativePath;
+      const file = browserFiles.current.get(prefix + entry.path);
+      if (rootName === folderName) {
+        removed++;
+      } else if (file) {
+        kept.set(entry.path, file);
+      }
+    }
+    for (const key of [...browserFiles.current.keys()]) if (key.startsWith(prefix)) browserFiles.current.delete(key);
+    const allFiles = [...kept.entries()];
+    const entries = allFiles.map(([path, file]) => {
+      browserFiles.current.set(prefix + path, file);
+      return { path, relativePath: path, name: file.name, size: file.size, mtimeMs: file.lastModified, rootPath: "browser-session" };
+    });
+    await savePersistentFiles(kind === "reservations" ? "shared-reservations" : "shared-registration", allFiles.map(([, file]) => file));
+    const folderNames = [...new Set(entries.map(entry => entry.relativePath.includes("/") ? entry.relativePath.split("/")[0] : "ملفات بدون مجلد"))];
+    updateFolder(kind, () => ({ path: folderNames.join("، "), entries, loading: false, loaded: true, error: "" }));
+    return removed;
+  }, [updateFolder, savePersistentFiles]);
+
   const refreshFolder = useCallback(async (kind: SharedFolderKind, requestedPath?: string) => {
     if (!window.desktopBridge) {
       const current = kind === "reservations" ? folderStateRef.current.reservations : folderStateRef.current.registrations;
@@ -250,8 +277,8 @@ export function FileLibraryProvider({ children }: { children: ReactNode }) {
     ]);
   }, [refreshFolder]);
 
-  const value = useMemo(() => ({ reservations, registrations, refreshFolder, setFolderPath, setFolderFiles, readBytes, getFile, getFiles, savePersistentFiles, loadPersistentFiles, clearPersistentFiles }),
-    [reservations, registrations, refreshFolder, setFolderPath, setFolderFiles, readBytes, getFile, getFiles, savePersistentFiles, loadPersistentFiles, clearPersistentFiles]);
+  const value = useMemo(() => ({ reservations, registrations, refreshFolder, setFolderPath, setFolderFiles, removeFolderFiles, readBytes, getFile, getFiles, savePersistentFiles, loadPersistentFiles, clearPersistentFiles }),
+    [reservations, registrations, refreshFolder, setFolderPath, setFolderFiles, removeFolderFiles, readBytes, getFile, getFiles, savePersistentFiles, loadPersistentFiles, clearPersistentFiles]);
   return <FileLibraryContext.Provider value={value}>{children}</FileLibraryContext.Provider>;
 }
 export function useFileLibrary() {
