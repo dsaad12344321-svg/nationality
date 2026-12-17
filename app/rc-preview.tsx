@@ -82,6 +82,14 @@ async function parseInhPdf(file: File): Promise<InhGuest[]> {
   return guests;
 }
 
+
+function arrivalDateValue(value: string): number {
+  const match = value.match(/^(\\d{2})-(\\d{2})-(\\d{2})$/);
+  if (!match) return Number.NaN;
+  const [, day, month, year] = match;
+  return Date.UTC(2000 + Number(year), Number(month) - 1, Number(day));
+}
+
 export default function RCPreview() {
   const { registrations, setFolderPath, setFolderFiles, refreshFolder, readBytes } = useFileLibrary();
   const [query, setQuery] = useState("");
@@ -111,6 +119,24 @@ export default function RCPreview() {
     const wanted = new Set(requestedRooms);
     return inhGuests.filter((guest) => wanted.has(guest.room));
   }, [inhGuests, requestedRooms]);
+  const typedArrivalRange = useMemo(() => {
+    if (!query.trim() || !inhGuests.length) return null;
+    let rooms: string[];
+    try {
+      rooms = parseRoomQuery(query);
+    } catch {
+      return null;
+    }
+    const wanted = new Set(rooms);
+    const arrivals = inhGuests
+      .filter((guest) => wanted.has(guest.room))
+      .map((guest) => ({ date: guest.arrival, value: arrivalDateValue(guest.arrival), room: guest.room }))
+      .filter((item) => Number.isFinite(item.value));
+    if (!arrivals.length) return null;
+    const earliest = arrivals.reduce((a, b) => b.value < a.value ? b : a);
+    const latest = arrivals.reduce((a, b) => b.value > a.value ? b : a);
+    return { earliest, latest };
+  }, [query, inhGuests]);
   const visibleRoomGroups = useMemo(() => {
     const groups = new Map<string, InhGuest[]>();
     for (const guest of visibleGuests) {
@@ -315,6 +341,11 @@ export default function RCPreview() {
         <label style={{ display: "grid", gap: 8, fontWeight: 700 }}>
           أرقام الغرف
           <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") searchRooms(); }} placeholder="0102 أو 0102,0103 أو 0102-0115" />
+          {typedArrivalRange && (
+            <span className="muted" style={{ fontSize: 12, fontWeight: 400, lineHeight: 1.7 }}>
+              أقدم وصول: {typedArrivalRange.earliest.date} (غرفة {typedArrivalRange.earliest.room}) — أحدث وصول: {typedArrivalRange.latest.date} (غرفة {typedArrivalRange.latest.room})
+            </span>
+          )}
         </label>
         <button type="button" className="button" style={{ marginTop: 0 }} onClick={searchRooms} disabled={registrations.loading}>بحث وعرض بيانات الغرف</button>
       </div>
