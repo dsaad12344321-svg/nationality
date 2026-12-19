@@ -836,13 +836,13 @@ export default function Home() {
           <div className="uploads">
             <div className="upload">
               <label htmlFor="room-inh">Guests INH - By Room (inh.xml / inh.pdf)</label>
-              <input id="room-inh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setRoomInhFile(e.target.files?.[0] ?? null)} />
-              {roomInhFile && <div className="filename">تم الاختيار: {roomInhFile.name}</div>}
+              <input key={roomInhFile?.name || "empty-inh"} id="room-inh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setRoomInhFile(e.target.files?.[0] ?? null)} />
+              {roomInhFile && <div className="filename">تم الاختيار: {roomInhFile.name} <button type="button" onClick={() => setRoomInhFile(null)} style={{ marginInlineStart: 8, padding: "4px 10px", borderRadius: 6, border: "1px solid #dc6b6b", color: "#b42318", background: "transparent", cursor: "pointer" }}>حذف الملف</button></div>}
             </div>
             <div className="upload">
               <label htmlFor="guest-inh">Guest INH By Nationality (natinh.xml / natinh.pdf)</label>
-              <input id="guest-inh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
-              {natFile && <div className="filename">تم الاختيار: {natFile.name}</div>}
+              <input key={natFile?.name || "empty-nat"} id="guest-inh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
+              {natFile && <div className="filename">تم الاختيار: {natFile.name} <button type="button" onClick={() => setNatFile(null)} style={{ marginInlineStart: 8, padding: "4px 10px", borderRadius: 6, border: "1px solid #dc6b6b", color: "#b42318", background: "transparent", cursor: "pointer" }}>حذف الملف</button></div>}
             </div>
           </div>
         </div>
@@ -851,19 +851,19 @@ export default function Home() {
           <div className="uploads">
             <div className="upload">
               <label htmlFor="nat-after">nat.xml / nat.pdf</label>
-              <input id="nat-after" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
-              {natFile && <div className="filename">ملف الجنسيات المختار: {natFile.name}</div>}
+              <input key={natFile?.name || "empty-nat"} id="nat-after" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
+              {natFile && <div className="filename">ملف الجنسيات المختار: {natFile.name} <button type="button" onClick={() => setNatFile(null)} style={{ marginInlineStart: 8, padding: "4px 10px", borderRadius: 6, border: "1px solid #dc6b6b", color: "#b42318", background: "transparent", cursor: "pointer" }}>حذف الملف</button></div>}
             </div>
             <div className="upload">
               <label htmlFor="after-natinh">Guest INH By Nationality — natinh.xml / natinh.pdf (تبويب جنسيات الغرف فقط)</label>
-              <input id="after-natinh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setAfterNatInhFile(e.target.files?.[0] ?? null)} />
-              {afterNatInhFile && <div className="filename">ملف جنسيات الغرف المختار: {afterNatInhFile.name}</div>}
+              <input key={afterNatInhFile?.name || "empty-natinh"} id="after-natinh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setAfterNatInhFile(e.target.files?.[0] ?? null)} />
+              {afterNatInhFile && <div className="filename">ملف جنسيات الغرف المختار: {afterNatInhFile.name} <button type="button" onClick={() => setAfterNatInhFile(null)} style={{ marginInlineStart: 8, padding: "4px 10px", borderRadius: 6, border: "1px solid #dc6b6b", color: "#b42318", background: "transparent", cursor: "pointer" }}>حذف الملف</button></div>}
               <p className="saved-hint">هذا الملف اختياري، ويُستخدم فقط لإنشاء تبويب «جنسيات الغرف» مع رقم الغرفة وعدد الأفراد وتاريخي الوصول والمغادرة، ولا يدخل في حسابات ملخص الجنسيات.</p>
             </div>
             <div className="upload">
               <label htmlFor="man">man.xml / man.pdf</label>
-              <input id="man" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setManFile(e.target.files?.[0] ?? null)} />
-              {manFile && <div className="filename">تم الاختيار: {manFile.name}</div>}
+              <input key={manFile?.name || "empty-man"} id="man" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setManFile(e.target.files?.[0] ?? null)} />
+              {manFile && <div className="filename">تم الاختيار: {manFile.name} <button type="button" onClick={() => setManFile(null)} style={{ marginInlineStart: 8, padding: "4px 10px", borderRadius: 6, border: "1px solid #dc6b6b", color: "#b42318", background: "transparent", cursor: "pointer" }}>حذف الملف</button></div>}
             </div>
           </div>
         </div>
