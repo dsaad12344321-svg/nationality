@@ -575,7 +575,7 @@ export async function POST(request: Request) {
     const { values: manValues } = man instanceof File
       ? loadMan(manXml)
       : { values: { OCC_PERC_WO_CH: "غير متاح" as number | string, OCC_MINUS_COMP_HU: roomSummary?.guestRoomCount ?? "غير متاح", ARRIVAL_ROOMS: "غير متاح" as number | string } };
-    const latestBritish = countBritishOnLatestArrival(natXml);
+    const latestBritish = countBritishOnLatestArrival(natinh instanceof File ? natinhXml : natXml);
     let manualArrivals: { code: string; count: number; arrivalDate: string; departureDate: string }[] = [];
     const arrivalRaw = form.get("arrivalRecords");
     if (typeof arrivalRaw === "string" && arrivalRaw.trim()) {
