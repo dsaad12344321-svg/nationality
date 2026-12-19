@@ -716,9 +716,10 @@ export default function Home() {
       setMessage("من فضلك اختر ملف الجنسيات nat.xml، ومعه ملف man.xml أو Guests INH - By Room على الأقل.");
       return;
     }
-    if (!natFile.name.toLowerCase().endsWith(".xml") || (roomInhFile && !roomInhFile.name.toLowerCase().endsWith(".xml")) || (manFile && !manFile.name.toLowerCase().endsWith(".xml"))) {
+    const supportedReport = (file: File) => /\.(xml|pdf)$/i.test(file.name);
+    if (!supportedReport(natFile) || (roomInhFile && !supportedReport(roomInhFile)) || (manFile && !supportedReport(manFile))) {
       setKind("error");
-      setMessage("يجب أن تكون الملفات المختارة بصيغة XML.");
+      setMessage("يجب أن تكون الملفات المختارة بصيغة XML أو PDF.");
       return;
     }
     if (exclusions.some((item) => !item.code || !Number.isInteger(item.count) || item.count < 1)) {
@@ -824,18 +825,18 @@ export default function Home() {
 
       <section className="panel">
         <h2>1. ملفات التقرير</h2>
-        <p className="muted">ارفع تقارير ما قبل Night Run أو ملفات ما بعد Night Run. يمكنك استخدام nat.xml مع man.xml، أو تقارير ما قبل Night Run، أو الجمع بين الملفات حسب المتاح.</p>
+        <p className="muted">ارفع تقارير ما قبل Night Run أو ملفات ما بعد Night Run بصيغة XML أو PDF. يمكنك الجمع بين الصيغتين حسب المتاح.</p>
         <div className="panel" style={{ marginBottom: 16 }}>
           <h3>Before Night Run</h3>
           <div className="uploads">
             <div className="upload">
-              <label htmlFor="room-inh">Guests INH - By Room</label>
-              <input id="room-inh" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => setRoomInhFile(e.target.files?.[0] ?? null)} />
+              <label htmlFor="room-inh">Guests INH - By Room (inh.xml / inh.pdf)</label>
+              <input id="room-inh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setRoomInhFile(e.target.files?.[0] ?? null)} />
               {roomInhFile && <div className="filename">تم الاختيار: {roomInhFile.name}</div>}
             </div>
             <div className="upload">
-              <label htmlFor="guest-inh">Guest INH By Nationality</label>
-              <input id="guest-inh" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
+              <label htmlFor="guest-inh">Guest INH By Nationality (natinh.xml / natinh.pdf)</label>
+              <input id="guest-inh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
               {natFile && <div className="filename">تم الاختيار: {natFile.name}</div>}
             </div>
           </div>
@@ -844,13 +845,13 @@ export default function Home() {
           <h3>After Night Run</h3>
           <div className="uploads">
             <div className="upload">
-              <label htmlFor="nat-after">nat.xml</label>
-              <input id="nat-after" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
+              <label htmlFor="nat-after">nat.xml / nat.pdf</label>
+              <input id="nat-after" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
               {natFile && <div className="filename">ملف الجنسيات المختار: {natFile.name}</div>}
             </div>
             <div className="upload">
-              <label htmlFor="man">man.xml</label>
-              <input id="man" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => setManFile(e.target.files?.[0] ?? null)} />
+              <label htmlFor="man">man.xml / man.pdf</label>
+              <input id="man" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setManFile(e.target.files?.[0] ?? null)} />
               {manFile && <div className="filename">تم الاختيار: {manFile.name}</div>}
             </div>
           </div>
@@ -949,9 +950,9 @@ export default function Home() {
           <h2>Manager Report</h2>
           <p className="muted">ارفع تقارير Towel Card وGuests INH - By Room وGuest INH By Nationality. سيظهر فقط الغرف التي تحتاج إلى متابعة في أي من الفحوص الثلاثة.</p>
           <div className="uploads manager-uploads">
-            <div className="upload"><label htmlFor="manager-towel-file">1. Towel Card Report — tc.xml</label><input id="manager-towel-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e)=>{setManagerTowelFile(e.target.files?.[0]??null);setManagerRows([]);setManagerMessage("");}} />{managerTowelFile&&<div className="filename">تم الاختيار: {managerTowelFile.name}</div>}</div>
-            <div className="upload"><label htmlFor="manager-inh-file">2. Guests INH - By Room.xml</label><input id="manager-inh-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e)=>{setManagerInhFile(e.target.files?.[0]??null);setManagerRows([]);setManagerMessage("");}} />{managerInhFile&&<div className="filename">تم الاختيار: {managerInhFile.name}</div>}</div>
-            <div className="upload"><label htmlFor="manager-nationality-file">3. Guest INH By Nationality.xml</label><input id="manager-nationality-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e)=>{setManagerNationalityFile(e.target.files?.[0]??null);setManagerRows([]);setManagerMessage("");}} />{managerNationalityFile&&<div className="filename">تم الاختيار: {managerNationalityFile.name}</div>}</div>
+            <div className="upload"><label htmlFor="manager-towel-file">1. Towel Card Report — tc.xml</label><input id="manager-towel-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e)=>{setManagerTowelFile(e.target.files?.[0]??null);setManagerRows([]);setManagerMessage("");}} />{managerTowelFile&&<div className="filename">تم الاختيار: {managerTowelFile.name}</div>}</div>
+            <div className="upload"><label htmlFor="manager-inh-file">2. Guests INH - By Room.xml</label><input id="manager-inh-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e)=>{setManagerInhFile(e.target.files?.[0]??null);setManagerRows([]);setManagerMessage("");}} />{managerInhFile&&<div className="filename">تم الاختيار: {managerInhFile.name}</div>}</div>
+            <div className="upload"><label htmlFor="manager-nationality-file">3. Guest INH By Nationality.xml</label><input id="manager-nationality-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e)=>{setManagerNationalityFile(e.target.files?.[0]??null);setManagerRows([]);setManagerMessage("");}} />{managerNationalityFile&&<div className="filename">تم الاختيار: {managerNationalityFile.name}</div>}</div>
           </div>
           <div className="upload no-print"><label htmlFor="manager-room-filter">فلترة الغرف</label><select id="manager-room-filter" value={managerRoomFilter} onChange={(e) => setManagerRoomFilter(e.target.value as "all" | "house-use" | "guest-in-house")}><option value="all">الكل</option><option value="house-use">غرف House Use فقط</option><option value="guest-in-house">غرف Guest In House فقط</option></select></div>
           <button className="button no-print" onClick={generateManagerReport} disabled={managerBusy||!managerTowelFile||!managerInhFile||!managerNationalityFile}>{managerBusy?"جارٍ إعداد التقرير...":"إنشاء Manager Report"}</button>
@@ -971,12 +972,12 @@ export default function Home() {
           <div className="uploads">
             <div className="upload">
               <label htmlFor="towel-file">1. تقرير المناشف — tc.xml</label>
-              <input id="towel-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => { setTowelFile(e.target.files?.[0] ?? null); setMissingRooms([]); setExcludedRooms([]); setTowelMismatches([]); setTowelMessage(""); }} />
+              <input id="towel-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setTowelFile(e.target.files?.[0] ?? null); setMissingRooms([]); setExcludedRooms([]); setTowelMismatches([]); setTowelMessage(""); }} />
               {towelFile && <div className="filename">تم الاختيار: {towelFile.name}</div>}
             </div>
             <div className="upload">
               <label htmlFor="inh-file">2. تقرير الإشغال — Guests INH - By Room</label>
-              <input id="inh-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => { setInhFile(e.target.files?.[0] ?? null); setMissingRooms([]); setExcludedRooms([]); setTowelMessage(""); }} />
+              <input id="inh-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setInhFile(e.target.files?.[0] ?? null); setMissingRooms([]); setExcludedRooms([]); setTowelMessage(""); }} />
               {inhFile && <div className="filename">تم الاختيار: {inhFile.name}</div>}
             </div>
           </div>
@@ -1032,7 +1033,7 @@ export default function Home() {
           <p className="muted">قارن عدد Adults + Children بعدد الأسماء المسجلة في Main Profile وAccompanying Names.</p>
           <div className="upload">
             <label htmlFor="missing-profile-file">تقرير الغرف — Guests INH - By Room.xml</label>
-            <input id="missing-profile-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => { setProfileFile(e.target.files?.[0] ?? null); setProfileRows([]); setProfileSummary(null); setProfileMessage(""); setProfileSelectedCompanies([]); }} />
+            <input id="missing-profile-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setProfileFile(e.target.files?.[0] ?? null); setProfileRows([]); setProfileSummary(null); setProfileMessage(""); setProfileSelectedCompanies([]); }} />
             {profileFile && <div className="filename">تم الاختيار: {profileFile.name}</div>}
           </div>
           <button className="button" onClick={detectMissingProfiles} disabled={profileBusy || !profileFile}>{profileBusy ? "جارٍ الفحص..." : "فحص ملفات النزلاء"}</button>
@@ -1144,7 +1145,7 @@ export default function Home() {
           <p className="muted">ارفع تقرير Guest INH By Nationality. تفحص الأداة سجلات G_C12 وتحدد الغرف التي يكون فيها كود الجنسية C69 فارغًا، مع حذف التكرارات وترتيب أرقام الغرف تصاعديًا.</p>
           <div className="upload">
             <label htmlFor="nationality-missing-file">تقرير الجنسيات — Guest INH By Nationality.xml</label>
-            <input id="nationality-missing-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => { setNationalityMissingFile(e.target.files?.[0] ?? null); setNationalityMissingRooms([]); setNationalityMissingMessage(""); }} />
+            <input id="nationality-missing-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setNationalityMissingFile(e.target.files?.[0] ?? null); setNationalityMissingRooms([]); setNationalityMissingMessage(""); }} />
             {nationalityMissingFile && <div className="filename">تم الاختيار: {nationalityMissingFile.name}</div>}
           </div>
           <button className="button" onClick={detectMissingNationalities} disabled={nationalityMissingBusy || !nationalityMissingFile}>{nationalityMissingBusy ? "جارٍ الفحص..." : "فحص الغرف بدون جنسية"}</button>
@@ -1209,7 +1210,7 @@ export default function Home() {
           </div>
           <div className="upload">
             <label htmlFor="journal-file">تقرير Journal by Cashier and Transaction Code</label>
-            <input id="journal-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => { setJournalFile(e.target.files?.[0] ?? null); setJournalRows([]); setJournalSummary([]); setJournalMessage(""); }} />
+            <input id="journal-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setJournalFile(e.target.files?.[0] ?? null); setJournalRows([]); setJournalSummary([]); setJournalMessage(""); }} />
             {journalFile && <div className="filename">تم الاختيار: {journalFile.name}</div>}
           </div>
           <button className="button" onClick={detectJournal} disabled={journalBusy || !journalFile}>{journalBusy ? "جارٍ الاستخراج..." : "استخراج بيانات الأكواد"}</button>
@@ -1260,7 +1261,7 @@ export default function Home() {
             <p className="muted">ارفع تقرير RES_DETAIL الذي يحتوي على سجلات غرف الوصول. ستعرض الأداة الغرف التي يوجد داخل قائمة Fixed Charges الخاصة بها كود الحركة 1012 فقط، وتتجاهل بقية الأكواد.</p>
             <div className="upload">
               <label htmlFor="fixed-charge-file">تقرير الوصول — RES_DETAIL.xml</label>
-              <input id="fixed-charge-file" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => { setFixedChargeFile(e.target.files?.[0] ?? null); setFixedChargeRows([]); setFixedChargeMessage(""); }} />
+              <input id="fixed-charge-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setFixedChargeFile(e.target.files?.[0] ?? null); setFixedChargeRows([]); setFixedChargeMessage(""); }} />
               {fixedChargeFile && <div className="filename">تم الاختيار: {fixedChargeFile.name}</div>}
             </div>
             <button className="button" onClick={detectFixedCharges} disabled={fixedChargeBusy || !fixedChargeFile}>{fixedChargeBusy ? "جارٍ الفحص..." : "استخراج غرف 1012 Fixed Charges"}</button>
