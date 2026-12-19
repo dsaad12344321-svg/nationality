@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs";
 import { useFileLibrary, type SharedFolderEntry } from "./file-library-provider";
 
 type InhGuest = {
@@ -47,7 +48,7 @@ function roomsInFilename(name: string) {
 
 async function parseInhPdf(file: File): Promise<InhGuest[]> {
   const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   const bytes = new Uint8Array(await file.arrayBuffer());
   const pdf = await pdfjs.getDocument({ data: bytes }).promise;
   const guests: InhGuest[] = [];
@@ -102,7 +103,7 @@ function normalizeGuestName(value: string): string {
 
 async function parseRoomMovesPdf(file: File): Promise<RoomMove[]> {
   const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   const bytes = new Uint8Array(await file.arrayBuffer());
   const pdf = await pdfjs.getDocument({ data: bytes }).promise;
   const moves: RoomMove[] = [];
@@ -323,7 +324,7 @@ export default function RCPreview() {
       const bytes = await readBytes("registration", entry);
       setPdfData(bytes);
       const pdfjs = await import("pdfjs-dist");
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       const pdf = await pdfjs.getDocument({ data: bytes.slice() }).promise;
       setPageCount(pdf.numPages);
       setMessage("تم فتح الملف. اختر الصفحة التي تريد معاينتها أو طباعتها.");
@@ -340,7 +341,7 @@ export default function RCPreview() {
       if (!pdfData || !selected || !canvasRef.current) return;
       try {
         const pdfjs = await import("pdfjs-dist");
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         const pdf = await pdfjs.getDocument({ data: pdfData.slice() }).promise;
         const page = await pdf.getPage(pageNumber);
         const viewport = page.getViewport({ scale: 1.65 });
