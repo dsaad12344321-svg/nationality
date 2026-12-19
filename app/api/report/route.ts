@@ -94,6 +94,120 @@ function parseXml(xml: string, filename: string): XmlValue {
   }
 }
 
+
+function escapeXml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+async function extractPdfLines(file: File): Promise<string[]> {
+  // PDF.js v5 expects browser canvas globals in some Node.js environments.
+  // Provide them from the native Node canvas package before importing PDF.js.
+  const canvas = await import("@napi-rs/canvas");
+  Object.assign(globalThis, {
+    DOMMatrix: canvas.DOMMatrix,
+    ImageData: canvas.ImageData,
+    Path2D: canvas.Path2D,
+  });
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const document = await pdfjs.getDocument({
+    data: new Uint8Array(await file.arrayBuffer()),
+    useSystemFonts: true,
+    isEvalSupported: false,
+  }).promise;
+  const lines: string[] = [];
+  try {
+    for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const rows: { y: number; cells: { x: number; text: string }[] }[] = [];
+      for (const raw of content.items) {
+        if (!("str" in raw) || !("transform" in raw) || !raw.str.trim()) continue;
+        const x = raw.transform[4];
+        const y = raw.transform[5];
+        let row = rows.find((candidate) => Math.abs(candidate.y - y) <= 2.5);
+        if (!row) {
+          row = { y, cells: [] };
+          rows.push(row);
+        }
+        row.cells.push({ x, text: raw.str.trim() });
+      }
+      lines.push(...rows
+        .sort((a, b) => b.y - a.y)
+        .map((row) => row.cells.sort((a, b) => a.x - b.x).map((cell) => cell.text).join(" ").replace(/\s+/g, " ").trim())
+        .filter(Boolean));
+    }
+  } finally {
+    await document.destroy();
+  }
+  return lines;
+}
+
+function pdfNationalityXml(lines: string[]): string {
+  const rows: string[] = [];
+  for (const line of lines) {
+    const country = line.match(/^([A-Z]{2})\s+(.+?)\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)$/);
+    const unknown = line.match(/^Unknown\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)$/i);
+    if (country) {
+      rows.push("<G_COUNTRY_CODE><COUNTRY_NAME>" + escapeXml(country[2]) + "</COUNTRY_NAME><COUNTRY_CODE>" + country[1] + "</COUNTRY_CODE><VALUE>" + country[3].replace(/,/g, "") + "</VALUE></G_COUNTRY_CODE>");
+    } else if (unknown) {
+      rows.push("<G_COUNTRY_CODE><COUNTRY_NAME>Unknown</COUNTRY_NAME><COUNTRY_CODE></COUNTRY_CODE><VALUE>" + unknown[1].replace(/,/g, "") + "</VALUE></G_COUNTRY_CODE>");
+    }
+  }
+  if (!rows.length) throw new Error("لم أتعرف على صفوف الجنسيات داخل ملف nat.pdf.");
+  return "<NATIONALITY_REPORT>" + rows.join("") + "</NATIONALITY_REPORT>";
+}
+
+function pdfGuestNationalityXml(lines: string[]): string {
+  const rows: string[] = [];
+  const pattern = /^(\d{3,4})\s+(.+?)\s+(\d+)\s+(\d+)\s+(\d{2}-\d{2}-\d{2})\s+(\d{2}-\d{2}-\d{2})(?:\s+([A-Z]{2,3}))?$/;
+  for (const line of lines) {
+    const match = line.match(pattern);
+    if (!match) continue;
+    rows.push("<G_C12><C15>" + match[1] + "</C15><C21></C21><C27>" + escapeXml(match[2]) + "</C27><C33>" + match[3] + "</C33><C39>" + match[4] + "</C39><C45>" + match[5] + "</C45><C57>" + match[6] + "</C57><C69>" + (match[7] ?? "") + "</C69></G_C12>");
+  }
+  if (!rows.length) throw new Error("لم أتعرف على سجلات النزلاء داخل ملف natinh.pdf.");
+  return "<OSR_LANDSCAPE>" + rows.join("") + "</OSR_LANDSCAPE>";
+}
+
+function pdfRoomInhXml(lines: string[]): string {
+  const rows: string[] = [];
+  const pattern = /^(\d{4})\s+(.+?)\s+T-\s*(.*?)\s+(\d{2}-\d{2}-\d{2})\s+(\d{2}-\d{2}-\d{2})\s+\S+\s+(\d+)\s+(\d+)\b/;
+  for (const line of lines) {
+    const match = line.match(pattern);
+    if (!match) continue;
+    rows.push("<G_ROOM><ROOM>" + match[1] + "</ROOM><COMPANY_NAME>" + escapeXml(match[3].trim()) + "</COMPANY_NAME><ARRIVAL>" + match[4] + "</ARRIVAL><DEPARTURE>" + match[5] + "</DEPARTURE><ADULTS>" + match[6] + "</ADULTS><CHILDREN>" + match[7] + "</CHILDREN></G_ROOM>");
+  }
+  if (!rows.length) throw new Error("لم أتعرف على سجلات الغرف داخل ملف inh.pdf.");
+  return "<GIBYROOM>" + rows.join("") + "</GIBYROOM>";
+}
+
+function pdfManagerXml(lines: string[]): string {
+  const definitions: [string, RegExp][] = [
+    ["OCC_PERC_WO_CH", /^%\s*Rooms Occupied minus Comp and House\s+([\d,.]+)/i],
+    ["OCC_MINUS_COMP_HU", /^Rooms Occupied minus Comp and House Use\s+([\d,.]+)/i],
+    ["ARRIVAL_ROOMS", /^Arrival Rooms\s+([\d,.]+)/i],
+  ];
+  const rows: string[] = [];
+  for (const [code, pattern] of definitions) {
+    const line = lines.find((candidate) => pattern.test(candidate));
+    const match = line?.match(pattern);
+    if (match) {
+      rows.push("<G_MASTER_VALUE><SUB_GRP_1>" + code + "</SUB_GRP_1><G_HEADING_1_ORDER><HEADING_2>DAY</HEADING_2><SUM_AMOUNT>" + match[1].replace(/,/g, "") + "</SUM_AMOUNT></G_HEADING_1_ORDER></G_MASTER_VALUE>");
+    }
+  }
+  if (rows.length !== definitions.length) throw new Error("لم أتمكن من قراءة النسبة والغرف المشغولة وغرف الوصول من ملف man.pdf.");
+  return "<MANAGER_REPORT>" + rows.join("") + "</MANAGER_REPORT>";
+}
+
+async function readReportFile(file: File, purpose: "nationality" | "manager" | "rooms"): Promise<string> {
+  if (!file.name.toLowerCase().endsWith(".pdf")) return file.text();
+  const lines = await extractPdfLines(file);
+  if (purpose === "manager") return pdfManagerXml(lines);
+  if (purpose === "rooms") return pdfRoomInhXml(lines);
+  const guestRows = lines.filter((line) => /^\d{3,4}\s+.+?\s+\d+\s+\d+\s+\d{2}-\d{2}-\d{2}\s+\d{2}-\d{2}-\d{2}(?:\s+[A-Z]{2,3})?$/.test(line));
+  return guestRows.length ? pdfGuestNationalityXml(lines) : pdfNationalityXml(lines);
+}
+
 function loadNat(xml: string, exclusions: { code: string; count: number }[] = [], additions: { code: string; count: number }[] = []) {
   const root = parseXml(xml, "nat.xml");
   const bycat: Record<string, number> = {};
@@ -441,13 +555,18 @@ export async function POST(request: Request) {
     if (!(nat instanceof File) || (!(roomInh instanceof File) && !(man instanceof File))) {
       return NextResponse.json({ error: "يجب رفع ملف الجنسيات nat.xml، ومعه ملف man.xml أو Guests INH - By Room على الأقل." }, { status: 400 });
     }
-    if (!nat.name.toLowerCase().endsWith(".xml") || (roomInh instanceof File && !roomInh.name.toLowerCase().endsWith(".xml")) || (man instanceof File && !man.name.toLowerCase().endsWith(".xml"))) {
-      return NextResponse.json({ error: "يجب أن تكون الملفات بصيغة XML." }, { status: 400 });
+    const supported = (file: File) => /\.(xml|pdf)$/i.test(file.name);
+    if (!supported(nat) || (roomInh instanceof File && !supported(roomInh)) || (man instanceof File && !supported(man))) {
+      return NextResponse.json({ error: "يجب أن تكون الملفات بصيغة XML أو PDF." }, { status: 400 });
     }
     if (nat.size > 20 * 1024 * 1024 || (roomInh instanceof File && roomInh.size > 20 * 1024 * 1024) || (man instanceof File && man.size > 20 * 1024 * 1024)) {
       return NextResponse.json({ error: "حجم كل ملف يجب ألا يتجاوز 20 ميجابايت." }, { status: 413 });
     }
-    const [natXml, roomInhXml, manXml] = await Promise.all([nat.text(), roomInh instanceof File ? roomInh.text() : Promise.resolve(""), man instanceof File ? man.text() : Promise.resolve("")]);
+    const [natXml, roomInhXml, manXml] = await Promise.all([
+      readReportFile(nat, "nationality"),
+      roomInh instanceof File ? readReportFile(roomInh, "rooms") : Promise.resolve(""),
+      man instanceof File ? readReportFile(man, "manager") : Promise.resolve(""),
+    ]);
     const { bycat, total, countryRows } = loadNationality(natXml, exclusions, additions);
     const roomSummary = roomInh instanceof File ? loadRoomInh(roomInhXml) : null;
     const { values: manValues } = man instanceof File

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs";
 import { useFileLibrary } from "../file-library-provider";
 import voucherRules from "./voucher-extraction-rules.json";
 
@@ -21,7 +22,7 @@ const ARRIVAL_REPORT_KEY = "nationality-arrival-report-v1";
 
 async function extractArrivalReport(file: File): Promise<ArrivalRecord[]> {
   const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const records: ArrivalRecord[] = [];
 
@@ -379,7 +380,7 @@ async function extractText(file: File, extension: string): Promise<{ content: st
         const extractedPages: string[] = [];
         if (attachmentExtension === "pdf") {
           const pdfjs = await import("pdfjs-dist");
-          pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+          pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
           const pdf = await pdfjs.getDocument({ data: attachmentBytes }).promise;
           for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
             const page = await pdf.getPage(pageNumber);
@@ -428,7 +429,7 @@ async function extractText(file: File, extension: string): Promise<{ content: st
   }
   if (extension === "pdf") {
     const pdfjs = await import("pdfjs-dist");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+    pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
     const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
     const pages: string[] = [];
     const visualPages: string[] = [];
@@ -2508,7 +2509,7 @@ export default function GuestNameExtractorPage() {
       let pages: string[] = [];
       if (extension === "pdf" || activeAttachment.type === "application/pdf") {
         const pdfjs = await import("pdfjs-dist");
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         const pdf = await pdfjs.getDocument({ data: new Uint8Array(await activeAttachment.blob.arrayBuffer()) }).promise;
         for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
           const page = await pdf.getPage(pageNumber);
@@ -2704,7 +2705,7 @@ export default function GuestNameExtractorPage() {
     try {
       if (item.extension.toLowerCase() !== "pdf") throw new Error("طباعة FUN&SUN المباشرة متاحة حالياً لملفات PDF الأصلية فقط.");
       const pdfjs = await import("pdfjs-dist");
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       const pdf = await pdfjs.getDocument({ data: new Uint8Array(await item.file.arrayBuffer()) }).promise;
       if (pageNumber > pdf.numPages) throw new Error("رقم الصفحة أكبر من عدد صفحات ملف FUN&SUN (" + pdf.numPages + ").");
       const page = await pdf.getPage(pageNumber);
@@ -2761,7 +2762,7 @@ export default function GuestNameExtractorPage() {
     try {
       if (item.extension.toLowerCase() !== "pdf") throw new Error("طباعة Anex المباشرة متاحة حالياً لملفات PDF الأصلية فقط.");
       const pdfjs = await import("pdfjs-dist");
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       const pdf = await pdfjs.getDocument({ data: new Uint8Array(await item.file.arrayBuffer()) }).promise;
       if (pageNumber > pdf.numPages) throw new Error("رقم الصفحة أكبر من عدد صفحات فاوتشر Anex (" + pdf.numPages + ").");
       const page = await pdf.getPage(pageNumber);
@@ -2850,7 +2851,7 @@ export default function GuestNameExtractorPage() {
       if (!voucherBlob) throw new Error("لم يتم العثور على ملف PDF Voucher داخل حجز MTS.");
 
       const pdfjs = await import("pdfjs-dist");
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       const pdf = await pdfjs.getDocument({ data: new Uint8Array(await voucherBlob.arrayBuffer()) }).promise;
       if (pageNumber > pdf.numPages) {
         throw new Error("رقم الصفحة أكبر من عدد صفحات الفاوتشر (" + pdf.numPages + ").");
@@ -3029,7 +3030,7 @@ export default function GuestNameExtractorPage() {
 
     try {
       const pdfjs = await import("pdfjs-dist");
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
       const pdf = await pdfjs.getDocument({ data: new Uint8Array(await voucher.blob.arrayBuffer()) }).promise;
       const pages = previewWindow.document.getElementById("pages");
       const status = previewWindow.document.getElementById("status");
@@ -3100,7 +3101,7 @@ export default function GuestNameExtractorPage() {
       let diagnostic: unknown;
       if (selected.extension === "pdf") {
         const pdfjs = await import("pdfjs-dist");
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         const buffer = await selected.file.arrayBuffer();
         const pdf = await pdfjs.getDocument({ data: new Uint8Array(buffer) }).promise;
         const page = await pdf.getPage(currentPage);
@@ -3155,7 +3156,7 @@ export default function GuestNameExtractorPage() {
 
       if (extension === "pdf" || activeAttachment.type === "application/pdf") {
         const pdfjs = await import("pdfjs-dist");
-        pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         const pdf = await pdfjs.getDocument({
           data: new Uint8Array(await activeAttachment.blob.arrayBuffer()),
         }).promise;
