@@ -100,6 +100,14 @@ function escapeXml(value: string): string {
 }
 
 async function extractPdfLines(file: File): Promise<string[]> {
+  // PDF.js v5 expects browser canvas globals in some Node.js environments.
+  // Provide them from the native Node canvas package before importing PDF.js.
+  const canvas = await import("@napi-rs/canvas");
+  Object.assign(globalThis, {
+    DOMMatrix: canvas.DOMMatrix,
+    ImageData: canvas.ImageData,
+    Path2D: canvas.Path2D,
+  });
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const document = await pdfjs.getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
