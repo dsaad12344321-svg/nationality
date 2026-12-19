@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Keep the native canvas binding out of Webpack; it must load directly in Node.js.
   serverExternalPackages: ["@napi-rs/canvas", "pdfjs-dist"],
+  // Ensure Vercel includes PDF.js legacy worker in the report serverless function.
+  outputFileTracingIncludes: {
+    "/api/report": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
+  },
   webpack(config, { dev }) {
     // Emit the PDF.js worker as a separate browser asset instead of resolving it as a Node ESM external.
     config.module.rules.push({
