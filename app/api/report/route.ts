@@ -484,9 +484,12 @@ export async function POST(request: Request) {
     const rows: [string, number | string][] = [
       ["النسبة", calculatedPercentage ?? manValues.OCC_PERC_WO_CH ?? "غير متاح"],
       ["الغرف المشغولة", occupiedGuestRooms ?? manValues.OCC_MINUS_COMP_HU ?? 0],
-      ["المصريون", egyptians], ["العرب", arabs], ["الأجانب", foreigners], ["", ""],
+      ["الأجانب", foreigners],
+      ["المصريون", egyptians], ["العرب", arabs], 
       ...DETAILS.map(([label, key]) => [label, bycat[key] ?? 0] as [string, number]),
-      ["", ""], ["متعدد الوصول", multi], ["عدد الانجليز", latestBritish.count ?? "غير متاح"], ["عدد غرف الوصول", arrivalRooms],
+      ["عدد غرف الوصول", arrivalRooms],
+      ["عدد الانجليز", latestBritish.count ?? "غير متاح"],
+      ["متعدد الوصول", multi],  
     ];
 
     const workbook = new ExcelJS.Workbook();
