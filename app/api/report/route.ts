@@ -332,9 +332,9 @@ function loadNationalityRoomRows(
   manualArrivals: { code: string; count: number; arrivalDate: string; departureDate: string }[] = []
 ): (string | number)[][] {
   const guestRoot = parseXml(guestXml, "Guest INH By Nationality");
-  const roomRoot = parseXml(roomXml, "Guests INH - By Room");
   const roomInfo = new Map<string, { company: string; arrival: string; departure: string; people: number }>();
-  for (const row of descendants(roomRoot, "G_ROOM")) {
+  const roomRows = roomXml.trim() ? descendants(parseXml(roomXml, "Guests INH - By Room"), "G_ROOM") : [];
+  for (const row of roomRows) {
     const room = firstText(row, "ROOM").trim().padStart(4, "0");
     if (!/^\\d{4}$/.test(room)) continue;
     roomInfo.set(room, {
@@ -347,7 +347,9 @@ function loadNationalityRoomRows(
 
   const rows: (string | number)[][] = [];
 
-  for (const record of descendants(guestRoot, "G_C12")) {
+  const guestRecords = descendants(guestRoot, "G_C12");
+  if (!guestRecords.length) throw new Error("ملف natinh يجب أن يحتوي على سجلات G_C12 الخاصة بالنزلاء.");
+  for (const record of guestRecords) {
     const code = firstText(record, "C69").trim().toUpperCase();
     const nationality = TARGET_NATIONALITIES[code];
     if (!nationality) continue;
@@ -523,6 +525,7 @@ export async function POST(request: Request) {
   try {
     const form = await request.formData();
     const nat = form.get("nat");
+    const natinh = form.get("natinh");
     const man = form.get("man");
     const roomInh = form.get("roomInh");
     const compRaw = form.get("compRooms");
@@ -556,14 +559,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "يجب رفع ملف الجنسيات nat.xml، ومعه ملف man.xml أو Guests INH - By Room على الأقل." }, { status: 400 });
     }
     const supported = (file: File) => /\.(xml|pdf)$/i.test(file.name);
-    if (!supported(nat) || (roomInh instanceof File && !supported(roomInh)) || (man instanceof File && !supported(man))) {
+    if (!supported(nat) || (natinh instanceof File && !supported(natinh)) || (roomInh instanceof File && !supported(roomInh)) || (man instanceof File && !supported(man))) {
       return NextResponse.json({ error: "يجب أن تكون الملفات بصيغة XML أو PDF." }, { status: 400 });
     }
-    if (nat.size > 20 * 1024 * 1024 || (roomInh instanceof File && roomInh.size > 20 * 1024 * 1024) || (man instanceof File && man.size > 20 * 1024 * 1024)) {
+    if (nat.size > 20 * 1024 * 1024 || (natinh instanceof File && natinh.size > 20 * 1024 * 1024) || (roomInh instanceof File && roomInh.size > 20 * 1024 * 1024) || (man instanceof File && man.size > 20 * 1024 * 1024)) {
       return NextResponse.json({ error: "حجم كل ملف يجب ألا يتجاوز 20 ميجابايت." }, { status: 413 });
     }
-    const [natXml, roomInhXml, manXml] = await Promise.all([
+    const [natXml, natinhXml, roomInhXml, manXml] = await Promise.all([
       readReportFile(nat, "nationality"),
+      natinh instanceof File ? readReportFile(natinh, "nationality") : Promise.resolve(""),
       roomInh instanceof File ? readReportFile(roomInh, "rooms") : Promise.resolve(""),
       man instanceof File ? readReportFile(man, "manager") : Promise.resolve(""),
     ]);
@@ -662,8 +666,10 @@ export async function POST(request: Request) {
     });
 
 
-    if (roomInh instanceof File && (descendants(parseXml(natXml, "ملف الجنسيات"), "G_C12").length > 0 || manualArrivals.length > 0)) {
-      const nationalityRooms = loadNationalityRoomRows(natXml, roomInhXml, manualArrivals);
+    const nationalityGuestXml = natinh instanceof File ? natinhXml : natXml;
+    const hasGuestNationalityRows = descendants(parseXml(nationalityGuestXml, "Guest INH By Nationality"), "G_C12").length > 0;
+    if (natinh instanceof File || (roomInh instanceof File && (hasGuestNationalityRows || manualArrivals.length > 0))) {
+      const nationalityRooms = loadNationalityRoomRows(nationalityGuestXml, roomInh instanceof File ? roomInhXml : "", manualArrivals);
       const nationalitySheet = workbook.addWorksheet("جنسيات الغرف", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
       nationalitySheet.addRow(["رقم الغرفة", "عدد الأفراد", "الجنسية", "تاريخ الوصول", "تاريخ المغادرة", "الشركة"]);
       for (const row of nationalityRooms) nationalitySheet.addRow(row);
