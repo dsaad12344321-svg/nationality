@@ -348,7 +348,6 @@ function loadNationalityRoomRows(
   const rows: (string | number)[][] = [];
 
   const guestRecords = descendants(guestRoot, "G_C12");
-  if (!guestRecords.length) throw new Error("ملف natinh يجب أن يحتوي على سجلات G_C12 الخاصة بالنزلاء.");
   for (const record of guestRecords) {
     const code = firstText(record, "C69").trim().toUpperCase();
     const nationality = TARGET_NATIONALITIES[code];
@@ -668,6 +667,9 @@ export async function POST(request: Request) {
 
     const nationalityGuestXml = natinh instanceof File ? natinhXml : natXml;
     const hasGuestNationalityRows = descendants(parseXml(nationalityGuestXml, "Guest INH By Nationality"), "G_C12").length > 0;
+    if (natinh instanceof File && !hasGuestNationalityRows) {
+      throw new Error("ملف natinh يجب أن يحتوي على سجلات G_C12 الخاصة بالنزلاء.");
+    }
     if (natinh instanceof File || (roomInh instanceof File && (hasGuestNationalityRows || manualArrivals.length > 0))) {
       const nationalityRooms = loadNationalityRoomRows(nationalityGuestXml, roomInh instanceof File ? roomInhXml : "", manualArrivals);
       const nationalitySheet = workbook.addWorksheet("جنسيات الغرف", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
