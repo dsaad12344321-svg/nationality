@@ -20,6 +20,7 @@ const COUNTRIES = [["ES","إسبانيا"],["DE","ألمانيا"],["GB","بري
 export default function Home() {
   const { reservations: sharedReservations, registrations: sharedRegistrations, refreshFolder: refreshSharedFolder, savePersistentFiles, loadPersistentFiles } = useFileLibrary();
   const [natFile, setNatFile] = useState<File | null>(null);
+  const [afterNatInhFile, setAfterNatInhFile] = useState<File | null>(null);
   const [manFile, setManFile] = useState<File | null>(null);
   const [roomInhFile, setRoomInhFile] = useState<File | null>(null);
   const [compRooms, setCompRooms] = useState("0");
@@ -81,7 +82,7 @@ export default function Home() {
   useEffect(() => {
     let cancelled = false;
     const buckets = [
-      "home-room-inh", "home-nationality", "home-man", "home-manager-towel",
+      "home-room-inh", "home-nationality", "home-after-natinh", "home-man", "home-manager-towel",
       "home-manager-inh", "home-manager-nationality", "home-towel", "home-inh",
       "home-profile", "home-nationality-missing", "home-rc-res", "home-rc-pdfs",
       "home-journal", "home-fixed-charge",
@@ -91,6 +92,7 @@ export default function Home() {
       const files = Object.fromEntries(buckets.map((bucket, index) => [bucket, saved[index]])) as Record<string, File[]>;
       setRoomInhFile(files["home-room-inh"][0] || null);
       setNatFile(files["home-nationality"][0] || null);
+      setAfterNatInhFile(files["home-after-natinh"][0] || null);
       setManFile(files["home-man"][0] || null);
       setManagerTowelFile(files["home-manager-towel"][0] || null);
       setManagerInhFile(files["home-manager-inh"][0] || null);
@@ -116,6 +118,7 @@ export default function Home() {
     const buckets: [string, File[]][] = [
       ["home-room-inh", roomInhFile ? [roomInhFile] : []],
       ["home-nationality", natFile ? [natFile] : []],
+      ["home-after-natinh", afterNatInhFile ? [afterNatInhFile] : []],
       ["home-man", manFile ? [manFile] : []],
       ["home-manager-towel", managerTowelFile ? [managerTowelFile] : []],
       ["home-manager-inh", managerInhFile ? [managerInhFile] : []],
@@ -131,7 +134,7 @@ export default function Home() {
     ];
     void Promise.all(buckets.map(([bucket, files]) => savePersistentFiles(bucket, files)))
       .catch(error => console.warn("تعذر حفظ الملفات المرفوعة:", error));
-  }, [filePersistenceReady, roomInhFile, natFile, manFile, managerTowelFile, managerInhFile,
+  }, [filePersistenceReady, roomInhFile, natFile, afterNatInhFile, manFile, managerTowelFile, managerInhFile,
     managerNationalityFile, towelFile, inhFile, profileFile, nationalityMissingFile,
     rcResFile, rcPdfFiles, journalFile, fixedChargeFile, savePersistentFiles]);
 
@@ -718,7 +721,7 @@ export default function Home() {
       return;
     }
     const supportedReport = (file: File) => /\.(xml|pdf)$/i.test(file.name);
-    if (!supportedReport(natFile) || (roomInhFile && !supportedReport(roomInhFile)) || (manFile && !supportedReport(manFile))) {
+    if (!supportedReport(natFile) || (roomInhFile && !supportedReport(roomInhFile)) || (manFile && !supportedReport(manFile)) || (afterNatInhFile && !supportedReport(afterNatInhFile))) {
       setKind("error");
       setMessage("يجب أن تكون الملفات المختارة بصيغة XML أو PDF.");
       return;
@@ -742,6 +745,7 @@ export default function Home() {
       data.append("compRooms", compRooms);
       if (roomInhFile) data.append("roomInh", roomInhFile);
       if (manFile) data.append("man", manFile);
+      if (afterNatInhFile) data.append("natinh", afterNatInhFile);
       data.append("exclusions", JSON.stringify(exclusions.map(({ code, count }) => ({ code, count }))));
       data.append("additions", JSON.stringify(additions.map(({ code, count }) => ({ code, count }))));
       data.append("arrivalRecords", JSON.stringify(arrivalRecords.map(({ code, count, arrivalDate, departureDate }) => ({ code, count, arrivalDate, departureDate }))));
@@ -849,6 +853,12 @@ export default function Home() {
               <label htmlFor="nat-after">nat.xml / nat.pdf</label>
               <input id="nat-after" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setNatFile(e.target.files?.[0] ?? null)} />
               {natFile && <div className="filename">ملف الجنسيات المختار: {natFile.name}</div>}
+            </div>
+            <div className="upload">
+              <label htmlFor="after-natinh">Guest INH By Nationality — natinh.xml / natinh.pdf (تبويب جنسيات الغرف فقط)</label>
+              <input id="after-natinh" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => setAfterNatInhFile(e.target.files?.[0] ?? null)} />
+              {afterNatInhFile && <div className="filename">ملف جنسيات الغرف المختار: {afterNatInhFile.name}</div>}
+              <p className="saved-hint">هذا الملف اختياري، ويُستخدم فقط لإنشاء تبويب «جنسيات الغرف» مع رقم الغرفة وعدد الأفراد وتاريخي الوصول والمغادرة، ولا يدخل في حسابات ملخص الجنسيات.</p>
             </div>
             <div className="upload">
               <label htmlFor="man">man.xml / man.pdf</label>
