@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs";
 import GuestNameExtractorPage from "./guest-name-extractor/page";
 import RCPreview from "./rc-preview";
 import ScreenTextExtractor from "./screen-text-extractor/page";
@@ -600,7 +601,7 @@ export default function Home() {
 
   async function extractRCRoomsFromArrivalPdf(file: File): Promise<string[]> {
     const pdfjs = await import("pdfjs-dist");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+    pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
     const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     const rooms = new Set<string>();
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
