@@ -359,7 +359,7 @@ function loadNationalityRoomRows(
     const matched = roomInfo.get(room);
     const arrival = matched?.arrival || firstText(record, "C45").trim();
     const departure = matched?.departure || firstText(record, "C57").trim();
-    rows.push([matched ? room : "", people, nationality, arrival, departure, matched?.company || ""]);
+    rows.push([room, people, nationality, arrival, departure, matched?.company || ""]);
   }
 
   for (const item of manualArrivals) {
