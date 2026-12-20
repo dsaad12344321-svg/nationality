@@ -40,13 +40,12 @@ function collect(node: XmlValue, key: string): XmlObject[] {
   return found;
 }
 
-async function extractFixedChargesPdf(file: File) {
-  const pages = await readPdfLines(file);
+function extractFixedChargesPdf(pages: Awaited<ReturnType<typeof readPdfLines>>) {
   const rows: { room: string; guestName: string; code: string; description: string; price: string; quantity: string; frequency: string; beginDate: string; endDate: string }[] = [];
 
   for (const lines of pages) {
     for (const line of lines) {
-      const code = cellText(line, 125, 165).match(/^\s*(\d{4})\s*$/)?.[1] || "";
+      const code = cellText(line, 125, 160).match(/^\s*(\d{4})\s*$/)?.[1] || "";
       if (code !== "1012") continue;
 
       const reservationLine = [...lines]
