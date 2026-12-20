@@ -1,5 +1,3 @@
-import type { TextItem } from "pdfjs-dist/types/src/display/api";
-
 export type PdfCell = { x: number; text: string };
 export type PdfLine = { top: number; cells: PdfCell[] };
 
@@ -16,9 +14,9 @@ export async function readPdfLines(file: File): Promise<PdfLine[][]> {
 
     for (const item of content.items) {
       if (!("str" in item) || !("transform" in item)) continue;
-      const text = String((item as TextItem).str || "").trim();
+      const text = String((item as { str: string }).str || "").trim();
       if (!text) continue;
-      const transform = (item as TextItem).transform;
+      const transform = (item as { transform: number[] }).transform;
       const x = transform[4];
       const top = page.view[3] - transform[5];
       let line = lines.find((candidate) => Math.abs(candidate.top - top) <= 2);
