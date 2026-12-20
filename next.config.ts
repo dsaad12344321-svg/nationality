@@ -3,14 +3,17 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Keep the native canvas binding out of Webpack; it must load directly in Node.js.
   serverExternalPackages: ["@napi-rs/canvas", "pdfjs-dist"],
-  // Ensure Vercel includes PDF.js legacy worker in the report serverless function.
+  // PDF.js loads its legacy worker at runtime. Include it in every serverless
+  // function that parses uploaded PDF reports, not only the generic report route.
   outputFileTracingIncludes: {
     "/api/report": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
+    "/api/journal-detector": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
+    "/api/journal-fixed-charges": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
   },
   webpack(config, { dev }) {
     // Emit the PDF.js worker as a separate browser asset instead of resolving it as a Node ESM external.
     config.module.rules.push({
-      test: /pdf\.worker\.min\.mjs$/,
+      test: /pdf\\.worker\\.min\\.mjs$/,
       type: "asset/resource",
     });
     // PDF.js uses Web Workers and dynamic code generation. Next.js' eval-based
