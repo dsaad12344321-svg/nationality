@@ -517,7 +517,7 @@ export default function Home() {
   async function detectJournal() {
     if (!Number.isFinite(Number(euroRate)) || Number(euroRate) <= 0) { setJournalMessage("من فضلك أدخل سعر اليورو بالجنيه المصري بشكل صحيح أولاً."); return; }
     if (!journalFile) { setJournalMessage("من فضلك اختر تقرير Journal by Cashier and Transaction Code أولاً."); return; }
-    if (!journalFile.name.toLowerCase().endsWith(".xml")) { setJournalMessage("يجب أن يكون الملف بصيغة XML."); return; }
+    if (!/\.(xml|pdf)$/i.test(journalFile.name)) { setJournalMessage("يجب أن يكون الملف بصيغة XML أو PDF."); return; }
     setJournalBusy(true);
     setJournalMessage("جارٍ استخراج الحركات...");
     setJournalRows([]);
@@ -554,7 +554,7 @@ export default function Home() {
   async function detectFixedCharges() {
     if (!Number.isFinite(Number(euroRate)) || Number(euroRate) <= 0) { setFixedChargeMessage("من فضلك أدخل سعر اليورو بالجنيه المصري بشكل صحيح أولاً."); return; }
     if (!fixedChargeFile) { setFixedChargeMessage("من فضلك اختر تقرير الوصول RES_DETAIL أولاً."); return; }
-    if (!fixedChargeFile.name.toLowerCase().endsWith(".xml")) { setFixedChargeMessage("يجب أن يكون الملف بصيغة XML."); return; }
+    if (!/\.(xml|pdf)$/i.test(fixedChargeFile.name)) { setFixedChargeMessage("يجب أن يكون الملف بصيغة XML أو PDF."); return; }
     setFixedChargeBusy(true);
     setFixedChargeMessage("جارٍ البحث عن 1012 Fixed Charges...");
     setFixedChargeRows([]);
@@ -1177,7 +1177,7 @@ export default function Home() {
           <h2>RC Missing</h2>
           <p className="muted">ارفع تقرير الوصول RES_DETAIL.xml أو arr.pdf. ستقرأ الأداة ملفات PDF مباشرة من آخر مجلد حجوزات مرتبط في Guest Name Extractor، بما في ذلك المجلدات الداخلية، ويمكنك أيضًا اختيار ملفات PDF يدويًا عند الحاجة. تستخرج أرقام الغرف من أسماء الملفات وتحول الرقم الثلاثي إلى أربعة أرقام بإضافة صفر في البداية.</p>
           <div className="upload">
-            <label htmlFor="rc-res-file">تقرير الوصول — RES_DETAIL.xml أو arr.pdf</label>
+            <label htmlFor="rc-res-file">تقرير الوصول — RES_DETAIL.xml أو PDF أو arr.pdf</label>
             <input id="rc-res-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setRcResFile(e.target.files?.[0] ?? null); setRcMissingRooms([]); setRcSummary(null); setRcMessage(""); }} />
             {rcResFile && <div className="filename">تم الاختيار: {rcResFile.name}</div>}
           </div>
@@ -1213,7 +1213,7 @@ export default function Home() {
       ) : (
         <section className="panel">
           <h2>Journal Detector</h2>
-          <p className="muted">ارفع تقرير Journal by Cashier and Transaction Code بصيغة XML. ستُستخرج الأكواد التالية فقط: 1010, 1012, 1014, 1019, 1020, 1025, 4500, 4501, 5001, 5003, 5005, 5008, 5009, 5086. باقي الأكواد يتم تجاهلها.</p>
+          <p className="muted">ارفع تقرير Journal by Cashier and Transaction Code بصيغة XML أو PDF. ستُستخرج الأكواد التالية فقط: 1010, 1012, 1014, 1019, 1020, 1025, 4500, 4501, 5001, 5003, 5005, 5008, 5009, 5086. باقي الأكواد يتم تجاهلها.</p>
           <div className="upload">
             <label htmlFor="euro-rate">سعر اليورو الحالي بالجنيه المصري (1 EUR = EGP)</label>
             <input id="euro-rate" type="number" min="0.01" step="0.01" placeholder="مثال: 55.00" value={euroRate} onChange={(e) => setEuroRate(e.target.value)} />
