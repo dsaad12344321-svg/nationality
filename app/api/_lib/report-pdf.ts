@@ -2,6 +2,14 @@ export type PdfCell = { x: number; text: string };
 export type PdfLine = { top: number; cells: PdfCell[] };
 
 export async function readPdfLines(file: File): Promise<PdfLine[][]> {
+  // PDF.js v5 expects browser canvas globals in some Node.js environments.
+  // Provide them from the native Node canvas package before importing PDF.js.
+  const canvas = await import("@napi-rs/canvas");
+  Object.assign(globalThis, {
+    DOMMatrix: canvas.DOMMatrix,
+    ImageData: canvas.ImageData,
+    Path2D: canvas.Path2D,
+  });
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const data = new Uint8Array(await file.arrayBuffer());
   const pdf = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }).promise;

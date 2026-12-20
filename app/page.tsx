@@ -17,6 +17,23 @@ const ADDITION_STORAGE_KEY = "nationality-report-additions-v1";
 const ACTIVE_TOOL_STORAGE_KEY = "nationality-report-active-tool-v1";
 const COUNTRIES = [["ES","إسبانيا"],["DE","ألمانيا"],["GB","بريطانيا"],["US","الولايات المتحدة"],["UA","أوكرانيا"],["RU","روسيا"],["BE","بلجيكا"],["PL","بولندا"],["CN","الصين"],["FR","فرنسا"],["IT","إيطاليا"],["IN","الهند"],["JP","اليابان"],["HR","كرواتيا"],["PK","باكستان"],["IR","إيران"],["IL","إسرائيل"],["SA","السعودية"],["IQ","العراق"],["LY","ليبيا"],["SD","السودان"],["PS","فلسطين"],["JO","الأردن"],["MA","المغرب"],["DZ","الجزائر"],["TN","تونس"],["MR","موريتانيا"],["BH","البحرين"],["EG","مصر"],["AE","الإمارات"],["KW","الكويت"],["QA","قطر"],["OM","عُمان"],["YE","اليمن"],["SY","سوريا"],["LB","لبنان"],["NL","هولندا"],["AT","النمسا"],["CH","سويسرا"],["SE","السويد"],["NO","النرويج"],["DK","الدنمارك"],["FI","فنلندا"],["CZ","التشيك"],["SK","سلوفاكيا"],["HU","المجر"],["RO","رومانيا"],["BG","بلغاريا"],["GR","اليونان"],["TR","تركيا"],["CA","كندا"],["AU","أستراليا"],["BR","البرازيل"],["MX","المكسيك"],["ZA","جنوب أفريقيا"]] as const;
 
+async function prepareXmlUpload(file: File): Promise<{ file: File; compressed: boolean }> {
+  if (!file.name.toLowerCase().endsWith(".xml")) return { file, compressed: false };
+  if (typeof CompressionStream === "undefined") {
+    if (file.size > 4 * 1024 * 1024) {
+      throw new Error("هذا المتصفح لا يدعم ضغط XML تلقائيًا. افتح الموقع باستخدام إصدار حديث من Chrome أو Edge.");
+    }
+    return { file, compressed: false };
+  }
+  const compressedBlob = await new Response(
+    file.stream().pipeThrough(new CompressionStream("gzip")),
+  ).blob();
+  return {
+    file: new File([compressedBlob], file.name, { type: "application/gzip" }),
+    compressed: true,
+  };
+}
+
 export default function Home() {
   const { reservations: sharedReservations, registrations: sharedRegistrations, refreshFolder: refreshSharedFolder, savePersistentFiles, loadPersistentFiles } = useFileLibrary();
   const [natFile, setNatFile] = useState<File | null>(null);
@@ -524,9 +541,20 @@ export default function Home() {
     setJournalSummary([]);
     try {
       const data = new FormData();
-      data.append("file", journalFile);
+      const upload = await prepareXmlUpload(journalFile);
+      data.append("file", upload.file);
+      if (upload.compressed) data.append("compression", "gzip");
       const response = await fetch("/api/journal-detector", { method: "POST", body: data });
-      const result = await response.json();
+      const responseText = await response.text();
+      let result: any;
+      try {
+        result = JSON.parse(responseText);
+      } catch {
+        const detail = responseText.trim().slice(0, 160);
+        throw new Error(response.status === 413
+          ? "حجم الطلب أكبر من الحد الذي يقبله الخادم. أعد اختيار الملف وحاول مرة أخرى."
+          : `استجابة غير صالحة من الخادم (${response.status}): ${detail || "بدون تفاصيل"}`);
+      }
       if (!response.ok) throw new Error(result.error || "تعذر استخراج بيانات Journal.");
       setJournalRows(result.rows || []);
       setJournalSummary(result.summary || []);
@@ -560,9 +588,20 @@ export default function Home() {
     setFixedChargeRows([]);
     try {
       const data = new FormData();
-      data.append("file", fixedChargeFile);
+      const upload = await prepareXmlUpload(fixedChargeFile);
+      data.append("file", upload.file);
+      if (upload.compressed) data.append("compression", "gzip");
       const response = await fetch("/api/journal-fixed-charges", { method: "POST", body: data });
-      const result = await response.json();
+      const responseText = await response.text();
+      let result: any;
+      try {
+        result = JSON.parse(responseText);
+      } catch {
+        const detail = responseText.trim().slice(0, 160);
+        throw new Error(response.status === 413
+          ? "حجم الطلب أكبر من الحد الذي يقبله الخادم. أعد اختيار الملف وحاول مرة أخرى."
+          : `استجابة غير صالحة من الخادم (${response.status}): ${detail || "بدون تفاصيل"}`);
+      }
       if (!response.ok) throw new Error(result.error || "تعذر فحص تقرير الوصول.");
       setFixedChargeRows(result.rows || []);
       setFixedChargeMessage("تم فحص " + result.reservationsScanned + " سجل وصول. وُجد " + result.roomCount + " غرفة لديها 1012 Fixed Charges (" + result.count + " سجل رسوم).");

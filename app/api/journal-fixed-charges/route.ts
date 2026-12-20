@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { gunzipSync } from "node:zlib";
 import { XMLParser } from "fast-xml-parser";
 import { cellText, readPdfLines } from "../_lib/report-pdf";
 
@@ -15,6 +16,16 @@ const parser = new XMLParser({
   trimValues: true,
   isArray: (name) => name === "G_RESERVATION" || name === "G_FIXED_CHARGES",
 });
+
+
+async function readXmlText(file: File, compressed: boolean): Promise<string> {
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const xml = compressed ? gunzipSync(bytes) : bytes;
+  if (xml.byteLength > 20 * 1024 * 1024) {
+    throw new Error("حجم ملف XML بعد فك الضغط يجب ألا يتجاوز 20 ميجابايت.");
+  }
+  return xml.toString("utf8");
+}
 
 function textValue(value: XmlValue): string {
   if (value == null) return "";
@@ -79,6 +90,7 @@ export async function POST(request: Request) {
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "من فضلك ارفع تقرير RES_DETAIL بصيغة XML أو PDF." }, { status: 400 });
     }
+    const compressed = form.get("compression") === "gzip";
     const isPdf = file.name.toLowerCase().endsWith(".pdf");
     const isXml = file.name.toLowerCase().endsWith(".xml");
     if (!isPdf && !isXml) {
@@ -104,7 +116,7 @@ export async function POST(request: Request) {
     } else {
       let root: XmlValue;
       try {
-        root = parser.parse(await file.text());
+        root = parser.parse(await readXmlText(file, compressed));
       } catch {
         return NextResponse.json({ error: "تعذر قراءة ملف XML. تأكد أن التقرير سليم." }, { status: 400 });
       }
