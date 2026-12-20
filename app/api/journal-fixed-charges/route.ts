@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       try {
         const pages = await readPdfLines(file);
         reservationsScanned = pages.reduce((count, lines) => count + lines.filter((line) =>
-          Boolean(cellText(line, 40, 175)) && /^\\d{2}-\\d{2}-\\d{2}$/.test(cellText(line, 290, 350))
+          Boolean(cellText(line, 40, 175)) && /^\d{2}-\d{2}-\d{2}$/.test(cellText(line, 290, 350))
         ).length, 0);
         rows = extractFixedChargesPdf(pages);
       } catch {
