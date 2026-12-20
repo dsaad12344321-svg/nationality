@@ -81,7 +81,7 @@ async function extractJournalPdf(file: File) {
       const guestName = cellText(line, 110, 240);
       const description = cellText(line, 280, 490);
       const debit = cellText(line, 580, 680).replace(/,/g, "");
-      const credit = cellText(line, 680, 780).replace(/,/g, "");
+      const credit = cellText(line, 680, 700).replace(/,/g, "");
       const date = cellText(line, 0, 40);
       const time = cellText(line, 40, 78);
       const roomLine = lines.slice(index + 1).find((candidate) =>
