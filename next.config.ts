@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   webpack(config, { dev }) {
     // Emit the PDF.js worker as a separate browser asset instead of resolving it as a Node ESM external.
     config.module.rules.push({
-      test: /pdf\\.worker\\.min\\.mjs$/,
+      test: /pdf\.worker\.min\.mjs$/,
       type: "asset/resource",
     });
     // PDF.js uses Web Workers and dynamic code generation. Next.js' eval-based
