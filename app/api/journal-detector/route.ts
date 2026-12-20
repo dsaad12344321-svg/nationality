@@ -95,11 +95,10 @@ async function extractJournalPdf(file: File) {
       const credit = cellText(line, 680, 700).replace(/,/g, "");
       const date = cellText(line, 0, 40);
       const time = cellText(line, 40, 78);
-      const roomLine = lines.slice(index + 1).find((candidate) =>
-        candidate.top - line.top >= 6 && candidate.top - line.top <= 17 &&
-        /^(?:\[|\d{3,4}\b)/.test(cellText(candidate, 110, 240))
-      );
-      const room = roomLine ? cellText(roomLine, 110, 240) : "";
+      // The actual Room No. is in its own column on the transaction row.
+      // The following line under the guest name is P.Room (e.g. [NA P.Room]),
+      // which is a different field and must never be used as the room number.
+      const room = cellText(line, 70, 110).match(/^\s*(\d{3,4})\s*$/)?.[1] || "";
 
       if (!guestName && !Number(debit) && !Number(credit)) continue;
       rows.push({
