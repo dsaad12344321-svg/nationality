@@ -50,7 +50,7 @@ function extractFixedChargesPdf(pages: Awaited<ReturnType<typeof readPdfLines>>)
 
       const reservationLine = [...lines]
         .filter((candidate) => candidate.top < line.top && line.top - candidate.top <= 50)
-        .filter((candidate) => /^\d{3,4}$/.test(cellText(candidate, 0, 32)) && /^\d{5,7}$/.test(cellText(candidate, 32, 80)))
+        .filter((candidate) => /^\d{3,4}$/.test(cellText(candidate, 0, 32)) && Boolean(cellText(candidate, 40, 175)))
         .sort((a, b) => b.top - a.top)[0];
       if (!reservationLine) continue;
 
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
       try {
         const pages = await readPdfLines(file);
         reservationsScanned = pages.reduce((count, lines) => count + lines.filter((line) =>
-          /^\d{3,4}$/.test(cellText(line, 0, 32)) && /^\d{5,7}$/.test(cellText(line, 32, 80))
+          /^\d{3,4}$/.test(cellText(line, 0, 32)) && Boolean(cellText(line, 40, 175))
         ).length, 0);
         rows = extractFixedChargesPdf(pages);
       } catch {
