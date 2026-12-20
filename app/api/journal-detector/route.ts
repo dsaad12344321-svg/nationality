@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { XMLParser } from "fast-xml-parser";
+import { cellText, readPdfLines } from "../_lib/report-pdf";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 type XmlValue = string | number | XmlObject | XmlValue[] | null | undefined;
 type XmlObject = { [key: string]: XmlValue };
@@ -67,44 +68,97 @@ function findTransactionGroups(node: XmlValue, groups: { code: string; descripti
   return groups;
 }
 
+async function extractJournalPdf(file: File) {
+  const pages = await readPdfLines(file);
+  const rows: { code: string; description: string; room: string; guestName: string; debit: string; credit: string; date: string; time: string }[] = [];
+
+  for (const lines of pages) {
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
+      const code = cellText(line, 230, 285).match(/^\s*(\d{4})\s*$/)?.[1] || "";
+      if (!ALLOWED_CODES.has(code)) continue;
+
+      const guestName = cellText(line, 110, 240);
+      const description = cellText(line, 280, 490);
+      const debit = cellText(line, 580, 680).replace(/,/g, "");
+      const credit = cellText(line, 680, 780).replace(/,/g, "");
+      const date = cellText(line, 0, 40);
+      const time = cellText(line, 40, 78);
+      const roomLine = lines.slice(index + 1).find((candidate) =>
+        candidate.top - line.top >= 6 && candidate.top - line.top <= 17 &&
+        /^(?:\[|\d{3,4}\b)/.test(cellText(candidate, 110, 240))
+      );
+      const room = roomLine ? cellText(roomLine, 110, 240) : "";
+
+      if (!guestName && !Number(debit) && !Number(credit)) continue;
+      rows.push({
+        code,
+        description,
+        room,
+        guestName,
+        debit: debit || "0",
+        credit: credit || "0",
+        date,
+        time,
+      });
+    }
+  }
+  return rows;
+}
+
 export async function POST(request: Request) {
   try {
     const form = await request.formData();
     const file = form.get("file");
     if (!(file instanceof File)) {
-      return NextResponse.json({ error: "من فضلك ارفع ملف Journal by Cashier and Transaction Code بصيغة XML." }, { status: 400 });
+      return NextResponse.json({ error: "من فضلك ارفع تقرير Journal by Cashier and Transaction Code بصيغة XML أو PDF." }, { status: 400 });
     }
-    if (!file.name.toLowerCase().endsWith(".xml")) {
-      return NextResponse.json({ error: "الملف يجب أن يكون بصيغة XML." }, { status: 400 });
+    const isPdf = file.name.toLowerCase().endsWith(".pdf");
+    const isXml = file.name.toLowerCase().endsWith(".xml");
+    if (!isPdf && !isXml) {
+      return NextResponse.json({ error: "الملف يجب أن يكون بصيغة XML أو PDF." }, { status: 400 });
     }
     if (file.size > 20 * 1024 * 1024) {
       return NextResponse.json({ error: "حجم الملف يجب ألا يتجاوز 20 ميجابايت." }, { status: 413 });
     }
 
-    let root: XmlValue;
-    try {
-      root = parser.parse(await file.text());
-    } catch {
-      return NextResponse.json({ error: "تعذر قراءة ملف XML. تأكد أن التقرير سليم." }, { status: 400 });
+    let rows: { code: string; description: string; room: string; guestName: string; debit: string; credit: string; date: string; time: string }[];
+    if (isPdf) {
+      try {
+        rows = await extractJournalPdf(file);
+      } catch {
+        return NextResponse.json({ error: "تعذر قراءة ملف PDF. تأكد أن التقرير يحتوي على نص قابل للاستخراج وليس صورة ممسوحة ضوئيًا." }, { status: 400 });
+      }
+    } else {
+      let root: XmlValue;
+      try {
+        root = parser.parse(await file.text());
+      } catch {
+        return NextResponse.json({ error: "تعذر قراءة ملف XML. تأكد أن التقرير سليم." }, { status: 400 });
+      }
+
+      const groups = findTransactionGroups(root);
+      rows = groups.flatMap((group) => group.records.map((item) => {
+        const row = item && typeof item === "object" && !Array.isArray(item) ? item as XmlObject : {};
+        return {
+          code: group.code,
+          description: textValue(row.TRX_DESC) || group.description,
+          room: textValue(row.ROOM),
+          guestName: textValue(row.GUEST_FULL_NAME),
+          debit: textValue(row.CASHIER_DEBIT) || "0",
+          credit: textValue(row.CASHIER_CREDIT) || "0",
+          date: textValue(row.BUSINESS_FORMAT_DATE),
+          time: textValue(row.BUSINESS_TIME),
+        };
+      })).filter((row) => /^\d+$/.test(row.room) && (row.guestName || Number(row.debit) !== 0 || Number(row.credit) !== 0));
+
+      if (!groups.length) {
+        return NextResponse.json({ error: "لم يتم العثور على أي كود من الأكواد المحددة داخل التقرير." }, { status: 404 });
+      }
     }
 
-    const groups = findTransactionGroups(root);
-    const rows = groups.flatMap((group) => group.records.map((item) => {
-      const row = item && typeof item === "object" && !Array.isArray(item) ? item as XmlObject : {};
-      return {
-        code: group.code,
-        description: textValue(row.TRX_DESC) || group.description,
-        room: textValue(row.ROOM),
-        guestName: textValue(row.GUEST_FULL_NAME),
-        debit: textValue(row.CASHIER_DEBIT) || "0",
-        credit: textValue(row.CASHIER_CREDIT) || "0",
-        date: textValue(row.BUSINESS_FORMAT_DATE),
-        time: textValue(row.BUSINESS_TIME),
-      };
-    })).filter((row) => /^\d+$/.test(row.room) && (row.guestName || Number(row.debit) !== 0 || Number(row.credit) !== 0));
-
-    if (!groups.length) {
-      return NextResponse.json({ error: "لم يتم العثور على أي كود من الأكواد المحددة داخل التقرير." }, { status: 404 });
+    if (!rows.length) {
+      return NextResponse.json({ error: "لم يتم العثور على حركات مطابقة للأكواد المحددة داخل التقرير." }, { status: 404 });
     }
 
     const summary = [...new Set(rows.map((row) => row.code))].sort().map((code) => ({
