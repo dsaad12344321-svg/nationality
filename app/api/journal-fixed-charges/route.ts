@@ -97,7 +97,7 @@ export async function POST(request: Request) {
         reservationsScanned = pages.reduce((count, lines) => count + lines.filter((line) =>
           /^\d{3,4}$/.test(cellText(line, 0, 32)) && /^\d{5,7}$/.test(cellText(line, 32, 80))
         ).length, 0);
-        rows = await extractFixedChargesPdf(file);
+        rows = extractFixedChargesPdf(pages);
       } catch {
         return NextResponse.json({ error: "تعذر قراءة ملف PDF. تأكد أن التقرير يحتوي على نص قابل للاستخراج وليس صورة ممسوحة ضوئيًا." }, { status: 400 });
       }
