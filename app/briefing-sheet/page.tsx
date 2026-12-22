@@ -81,7 +81,6 @@ export default function BriefingSheetPage() {
         const entries = reservations.entries.filter((entry: SharedFolderEntry) => entry.name.toLowerCase() === "inh.xml");
         if (!entries.length) throw new Error("لم يتم العثور على inh.xml في مجلد الحجوزات المرتبط. اربط مجلد الحجوزات أولاً.");
         const files = await Promise.all(entries.map(entry => getFile("reservations", entry)));
-        const allRooms = files.flatMap(async () => [] as BookingRoom[]);
         const results: BookingRoom[] = [];
         for (const file of files) results.push(...extractBookingRooms(await file.text(), date));
         const unique = new Map(results.map(item => [item.room, item]));
