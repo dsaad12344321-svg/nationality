@@ -61,7 +61,7 @@ function extractBookingRooms(xml: string, targetDate: string): BookingRoom[] {
   visit(root);
   return [...found.keys()]
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-    .map(room => ({ room, ...found.get(room)![0] }));
+    .map(room => found.get(room)![0]);
 }
 
 export default function BriefingSheetPage() {
