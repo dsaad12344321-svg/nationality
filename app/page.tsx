@@ -1330,7 +1330,7 @@ export default function Home() {
                       return (
                         <section key={group.code} style={{ borderTop: "2px solid #888", paddingTop: 12, marginTop: 16 }}>
                           <h3 style={{ direction: "ltr", textAlign: "left", marginBottom: 10 }}>
-                            {group.code} {group.description || "Fixed Charges"}:
+                            {group.code} {group.description ? (/^Fixed Charges\b/i.test(group.description.trim()) ? group.description.trim() : group.description.trim() + " Fixed Charges") : "Fixed Charges"}:
                           </h3>
                           <textarea readOnly value={[...new Set(codeRows.map((row) => row.room))].join(",")} rows={2} aria-label={`Room numbers for Fixed Charges code ${group.code}`} />
                           <div className="table-wrap">
