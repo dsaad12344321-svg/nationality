@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { gunzipSync } from "node:zlib";
 import { XMLParser } from "fast-xml-parser";
-import { cellText, readPdfLines } from "../_lib/report-pdf";
+import { cellText, lineText, readPdfLines } from "../_lib/report-pdf";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -56,8 +56,11 @@ function extractFixedChargesPdf(pages: Awaited<ReturnType<typeof readPdfLines>>)
 
   for (const lines of pages) {
     for (const line of lines) {
-      const code = cellText(line, 125, 160).match(/^\s*(\d{4})\s*$/)?.[1] || "";
-      if (code !== "1012") continue;
+      // Arrival detail rows and page totals can contain four-digit booking/source codes.
+      // Only a line explicitly labelled Fixed Charges is a charge record.
+      const fixedChargeMatch = lineText(line).match(/^\s*Fixed Charges:\s*(\d{4})\b/i);
+      if (!fixedChargeMatch) continue;
+      const code = fixedChargeMatch[1];
 
       const reservationLine = [...lines]
         .filter((candidate) => candidate.top < line.top && line.top - candidate.top <= 50)
@@ -130,7 +133,7 @@ export async function POST(request: Request) {
         const room = textValue(reservation.ROOM_NO) || textValue(reservation.DISP_ROOM_NO);
         const guestName = textValue(reservation.FULL_NAME) || textValue(reservation.FULL_NAME_NO_SHR_IND);
         const charges = collect(reservation.LIST_G_FIXED_CHARGES, "G_FIXED_CHARGES");
-        return charges.filter((charge) => textValue(charge.FC_TRX_CODE) === "1012").map((charge) => ({
+        return charges.map((charge) => ({
           room,
           guestName: guestName.replace(/^\*/, "").replace(/,(Mr\.|Mrs\.|Ms\.|Miss\.)$/i, ""),
           code: textValue(charge.FC_TRX_CODE),
