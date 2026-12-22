@@ -584,7 +584,7 @@ export default function Home() {
     if (!fixedChargeFile) { setFixedChargeMessage("من فضلك اختر تقرير الوصول RES_DETAIL أولاً."); return; }
     if (!/\.(xml|pdf)$/i.test(fixedChargeFile.name)) { setFixedChargeMessage("يجب أن يكون الملف بصيغة XML أو PDF."); return; }
     setFixedChargeBusy(true);
-    setFixedChargeMessage("جارٍ البحث عن 1012 Fixed Charges...");
+    setFixedChargeMessage("جارٍ البحث عن جميع أكواد Fixed Charges...");
     setFixedChargeRows([]);
     try {
       const data = new FormData();
@@ -604,7 +604,7 @@ export default function Home() {
       }
       if (!response.ok) throw new Error(result.error || "تعذر فحص تقرير الوصول.");
       setFixedChargeRows(result.rows || []);
-      setFixedChargeMessage("تم فحص " + result.reservationsScanned + " سجل وصول. وُجد " + result.roomCount + " غرفة لديها 1012 Fixed Charges (" + result.count + " سجل رسوم).");
+      setFixedChargeMessage("تم فحص " + result.reservationsScanned + " سجل وصول. وُجد " + result.roomCount + " غرفة لديها Fixed Charges بإجمالي " + result.count + " سجل رسوم عبر " + new Set((result.rows || []).map((row: any) => row.code)).size + " كود.");
     } catch (error) {
       setFixedChargeMessage(error instanceof Error ? error.message : "حدث خطأ أثناء فحص تقرير الوصول.");
     } finally { setFixedChargeBusy(false); }
@@ -618,7 +618,7 @@ export default function Home() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "fixed-charges-1012-rooms.csv";
+    link.download = "fixed-charges-all-codes.csv";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -1307,31 +1307,43 @@ export default function Home() {
             </div>
           )}
           <div style={{ borderTop: "2px solid #888", marginTop: 28, paddingTop: 20 }}>
-            <h3>استخراج غرف الوصول التي لديها 1012 Fixed Charges</h3>
-            <p className="muted">ارفع تقرير RES_DETAIL الذي يحتوي على سجلات غرف الوصول. ستعرض الأداة الغرف التي يوجد داخل قائمة Fixed Charges الخاصة بها كود الحركة 1012 فقط، وتتجاهل بقية الأكواد.</p>
+            <h3>استخراج غرف الوصول التي لديها Fixed Charges</h3>
+            <p className="muted">ارفع تقرير RES_DETAIL بصيغة XML أو PDF. ستعرض الأداة جميع أكواد Fixed Charges الموجودة في التقرير، مع فصل كل كود في عنوان وجدول مستقل، وإظهار وصف الكود تلقائيًا.</p>
             <div className="upload">
               <label htmlFor="fixed-charge-file">تقرير الوصول — RES_DETAIL.xml</label>
               <input id="fixed-charge-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setFixedChargeFile(e.target.files?.[0] ?? null); setFixedChargeRows([]); setFixedChargeMessage(""); }} />
               {fixedChargeFile && <div className="filename">تم الاختيار: {fixedChargeFile.name}</div>}
             </div>
-            <button className="button" onClick={detectFixedCharges} disabled={fixedChargeBusy || !fixedChargeFile}>{fixedChargeBusy ? "جارٍ الفحص..." : "استخراج غرف 1012 Fixed Charges"}</button>
+            <button className="button" onClick={detectFixedCharges} disabled={fixedChargeBusy || !fixedChargeFile}>{fixedChargeBusy ? "جارٍ الفحص..." : "استخراج جميع Fixed Charges"}</button>
             {fixedChargeMessage && <div role="status" className="notice">{fixedChargeMessage}</div>}
             {fixedChargeRows.length > 0 && (
               <div className="towel-results">
                 <div className="section-heading">
-                  <h3>الغرف التي لديها 1012 Fixed Charges ({new Set(fixedChargeRows.map((row) => row.room)).size})</h3>
+                  <h3>الغرف التي لديها Fixed Charges ({new Set(fixedChargeRows.map((row) => row.room)).size})</h3>
                   <button type="button" className="add-button" onClick={downloadFixedChargesCsv}>تنزيل CSV لفتحه في Excel</button>
                 </div>
-                <textarea readOnly value={[...new Set(fixedChargeRows.map((row) => row.room))].join(",")} rows={2} aria-label="أرقام الغرف التي لديها 1012 Fixed Charges" />
+                <textarea readOnly value={[...new Set(fixedChargeRows.map((row) => row.room))].join(",")} rows={2} aria-label="أرقام الغرف التي لديها Fixed Charges" />
                 <div dir="ltr" style={{ direction: "ltr", textAlign: "left" }}>
-                  <div className="table-wrap">
-                    <table dir="ltr" style={{ direction: "ltr", textAlign: "left" }}>
-                      <thead><tr><th>Room</th><th>Guest Name</th><th>Code</th><th>Description</th><th>Price</th><th>EUR</th><th>Frequency</th><th>Begin Date</th><th>End Date</th><th>Total</th></tr></thead>
-                      <tbody>{fixedChargeRows.map((row, index) => <tr key={row.room + "-" + index}>
-                        <td>{row.room}</td><td>{row.guestName}</td><td>{row.code}</td><td>{row.description}</td><td>{row.price}</td><td>{toEuro(row.price)}</td><td>{row.frequency}</td><td>{row.beginDate}</td><td>{row.endDate}</td><td>{fixedChargeTotal(row)}</td>
-                      </tr>)}</tbody>
-                    </table>
-                  </div>
+                  {[...new Map(fixedChargeRows.map((row) => [row.code, { code: row.code, description: row.description }])).values()]
+                    .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
+                    .map((group) => {
+                      const codeRows = fixedChargeRows.filter((row) => row.code === group.code);
+                      return (
+                        <section key={group.code} style={{ borderTop: "2px solid #888", paddingTop: 12, marginTop: 16 }}>
+                          <h3 style={{ direction: "ltr", textAlign: "left", marginBottom: 10 }}>
+                            {group.code} {group.description || "Fixed Charges"}:
+                          </h3>
+                          <div className="table-wrap">
+                            <table dir="ltr" style={{ direction: "ltr", textAlign: "left" }}>
+                              <thead><tr><th>Room</th><th>Guest Name</th><th>Code</th><th>Description</th><th>Price</th><th>EUR</th><th>Frequency</th><th>Begin Date</th><th>End Date</th><th>Total</th></tr></thead>
+                              <tbody>{codeRows.map((row, index) => <tr key={row.room + "-" + row.code + "-" + index}>
+                                <td>{row.room}</td><td>{row.guestName}</td><td>{row.code}</td><td>{row.description}</td><td>{row.price}</td><td>{toEuro(row.price)}</td><td>{row.frequency}</td><td>{row.beginDate}</td><td>{row.endDate}</td><td>{fixedChargeTotal(row)}</td>
+                              </tr>)}</tbody>
+                            </table>
+                          </div>
+                        </section>
+                      );
+                    })}
                 </div>
               </div>
             )}
