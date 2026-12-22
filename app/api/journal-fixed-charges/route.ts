@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { gunzipSync } from "node:zlib";
 import { XMLParser } from "fast-xml-parser";
-import { cellText, readPdfLines } from "../_lib/report-pdf";
+import { cellText, lineText, readPdfLines } from "../_lib/report-pdf";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -56,7 +56,11 @@ function extractFixedChargesPdf(pages: Awaited<ReturnType<typeof readPdfLines>>)
 
   for (const lines of pages) {
     for (const line of lines) {
-      const code = cellText(line, 125, 160).match(/^\s*(\d{4})\s*$/)?.[1] || "";
+      // Arrival detail rows and page totals can contain four-digit booking/source codes.
+      // Only a line explicitly labelled Fixed Charges is a charge record.
+      const fixedChargeMatch = lineText(line).match(/^\s*Fixed Charges:\s*(\d{4})\b/i);
+      if (!fixedChargeMatch) continue;
+      const code = fixedChargeMatch[1];
 
       const reservationLine = [...lines]
         .filter((candidate) => candidate.top < line.top && line.top - candidate.top <= 50)
