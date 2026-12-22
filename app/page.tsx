@@ -1322,7 +1322,6 @@ export default function Home() {
                   <h3>الغرف التي لديها Fixed Charges ({new Set(fixedChargeRows.map((row) => row.room)).size})</h3>
                   <button type="button" className="add-button" onClick={downloadFixedChargesCsv}>تنزيل CSV لفتحه في Excel</button>
                 </div>
-                <textarea readOnly value={[...new Set(fixedChargeRows.map((row) => row.room))].join(",")} rows={2} aria-label="أرقام الغرف التي لديها Fixed Charges" />
                 <div dir="ltr" style={{ direction: "ltr", textAlign: "left" }}>
                   {[...new Map(fixedChargeRows.map((row) => [row.code, { code: row.code, description: row.description }])).values()]
                     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
@@ -1333,6 +1332,7 @@ export default function Home() {
                           <h3 style={{ direction: "ltr", textAlign: "left", marginBottom: 10 }}>
                             {group.code} {group.description || "Fixed Charges"}:
                           </h3>
+                          <textarea readOnly value={[...new Set(codeRows.map((row) => row.room))].join(",")} rows={2} aria-label={`Room numbers for Fixed Charges code ${group.code}`} />
                           <div className="table-wrap">
                             <table dir="ltr" style={{ direction: "ltr", textAlign: "left" }}>
                               <thead><tr><th>Room</th><th>Guest Name</th><th>Code</th><th>Description</th><th>Price</th><th>EUR</th><th>Frequency</th><th>Begin Date</th><th>End Date</th><th>Total</th></tr></thead>
