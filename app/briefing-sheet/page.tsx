@@ -90,10 +90,10 @@ function extractVipRooms(xml: string): { included: VipRoom[]; excluded: VipRoom[
       const fullName = valueText(fields.get("FULL_NAME"));
       const title = valueText(fields.get("GUEST_TITLE"));
       const guestName = [fullName, title].filter(Boolean).join(",");
-      const company = valueText(fields.get("COMPANY_NAME")).replace(/\\s+/g, " ").trim();
+      const company = valueText(fields.get("COMPANY_NAME")).replace(/\s+/g, " ").trim();
       const stayDays = startDay != null && endDay != null && endDay >= startDay ? endDay - startDay : null;
       const item = { room, guestName, company, vip, arrival, departure, stayDays };
-      if (/^T-\\s*Akary$/i.test(company)) akary.set(room, item);
+      if (/^T-\s*Akary$/i.test(company)) akary.set(room, item);
       else (stayDays != null && stayDays > 15 ? excluded : included).set(room, item);
     }
     Object.values(record).forEach(visit);
