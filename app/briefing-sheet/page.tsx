@@ -147,7 +147,6 @@ export default function BriefingSheetPage() {
         setRooms(sortedBooking);
         setVipRooms(sortedVip);
         setExcludedRooms(sortedExcluded);
-        setExcludedRooms(sortedExcluded);
         if (date) {
           setMessage(sortedBooking.length
             ? `تم العثور على ${sortedBooking.length} غرفة Booking.com مطابقة بعد استبعاد ${sortedExcluded.length} غرفة تتجاوز إقامتها 15 يوماً.`
@@ -205,14 +204,6 @@ export default function BriefingSheetPage() {
             <table><thead><tr><th>Room</th><th>VIP</th><th>Arrival</th><th>Departure</th><th>Stay (days)</th></tr></thead>
               <tbody>{vipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.vip}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays ?? "—"}</td></tr>)}</tbody></table>
           </div>
-        </div>
-      )}
-      {!busy && date && excludedRooms.length > 0 && (
-        <div className="towel-results">
-          <div className="section-heading"><h3>الغرف المستبعدة (أكثر من 15 يومًا) ({excludedRooms.length})</h3>
-            <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(excludedRooms.map(item => item.room).join(","))}>نسخ أرقام الغرف المستبعدة</button></div>
-          <div className="table-wrap"><table><thead><tr><th>Room</th><th>Arrival</th><th>Departure</th><th>Stay (days)</th></tr></thead>
-            <tbody>{excludedRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.arrival}</td><td>{item.departure}</td><td>{item.stayDays}</td></tr>)}</tbody></table></div>
         </div>
       )}
       {!busy && date && excludedRooms.length > 0 && (
