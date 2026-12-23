@@ -4,14 +4,29 @@ import { useEffect, useState } from "react";
 import { XMLParser } from "fast-xml-parser";
 import { useFileLibrary, type SharedFolderEntry } from "../file-library-provider";
 
-type BookingRoom = { room: string; arrival: string; departure: string; stayDays: number };
-type VipRoom = { room: string; guestName: string; company: string; vip: string; arrival: string; departure: string; stayDays: number | null };
+type BookingRoom = { room: string; arrival: string; departure: string; stayDays: number; comment: string };
+type VipRoom = { room: string; guestName: string; company: string; vip: string; arrival: string; departure: string; stayDays: number | null; comment: string };
 
 function valueText(value: unknown): string {
   if (value == null) return "";
   if (typeof value === "string" || typeof value === "number") return String(value).trim();
   if (typeof value === "object" && "#text" in value) return valueText((value as Record<string, unknown>)["#text"]);
   return "";
+}
+
+function extractComments(fields: Map<string, unknown>): string {
+  const comments: string[] = [];
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    if (!node || typeof node !== "object") return;
+    const record = node as Record<string, unknown>;
+    const comment = valueText(recordFields(record).get("RES_COMMENT"));
+    if (comment && !comments.includes(comment)) comments.push(comment);
+    Object.values(record).forEach(visit);
+  };
+  visit(fields.get("LIST_G_COMMENT_RESV_NAME_ID"));
+  visit(fields.get("LIST_G_COMMENT_NAME_ID"));
+  return comments.join(" | ");
 }
 
 function parseDate(value: string): number | null {
@@ -61,7 +76,7 @@ function extractBookingRooms(xml: string, targetDate: string): BookingRoom[] {
       const startDay = parseDate(arrival);
       const endDay = parseDate(departure);
       if (startDay != null && endDay != null && endDay >= startDay && target >= startDay && target <= endDay) {
-        found.set(room, { room, arrival, departure, stayDays: endDay - startDay });
+        found.set(room, { room, arrival, departure, stayDays: endDay - startDay, comment: extractComments(fields) });
       }
     }
     Object.values(record).forEach(visit);
@@ -92,7 +107,8 @@ function extractVipRooms(xml: string): { included: VipRoom[]; excluded: VipRoom[
       const guestName = [fullName, title].filter(Boolean).join(",");
       const company = valueText(fields.get("COMPANY_NAME")).replace(/\s+/g, " ").trim();
       const stayDays = startDay != null && endDay != null && endDay >= startDay ? endDay - startDay : null;
-      const item = { room, guestName, company, vip, arrival, departure, stayDays };
+      const comment = extractComments(fields);
+      const item = { room, guestName, company, vip, arrival, departure, stayDays, comment };
       if (/^T-\s*Akary$/i.test(company)) akary.set(room, item);
       else (stayDays != null && stayDays > 15 ? excluded : included).set(room, item);
     }
@@ -207,8 +223,8 @@ export default function BriefingSheetPage() {
             <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(vipRooms.map(item => item.room).join(","))}>نسخ أرقام غرف VIP</button>
           </div>
           <div className="table-wrap">
-            <table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>VIP</th></tr></thead>
-              <tbody>{vipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.vip}</td></tr>)}</tbody></table>
+            <table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>VIP</th><th>Comment</th></tr></thead>
+              <tbody>{vipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.vip}</td><td>{item.comment || "—"}</td></tr>)}</tbody></table>
           </div>
         </div>
       )}
@@ -216,16 +232,16 @@ export default function BriefingSheetPage() {
         <div className="towel-results">
           <div className="section-heading"><h3>غرف VIP المستبعدة (أكثر من 15 ليلة) ({excludedVipRooms.length})</h3>
             <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(excludedVipRooms.map(item => item.room).join(","))}>نسخ أرقام غرف VIP المستبعدة</button></div>
-          <div className="table-wrap"><table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>Stay (nights)</th><th>VIP</th></tr></thead>
-            <tbody>{excludedVipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays ?? "—"}</td><td>{item.vip}</td></tr>)}</tbody></table></div>
+          <div className="table-wrap"><table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>Stay (nights)</th><th>VIP</th><th>Comment</th></tr></thead>
+            <tbody>{excludedVipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays ?? "—"}</td><td>{item.vip}</td><td>{item.comment || "—"}</td></tr>)}</tbody></table></div>
         </div>
       )}
       {!busy && akaryVipRooms.length > 0 && (
         <div className="towel-results">
           <div className="section-heading"><h3>غرف شركة T- Akary ({akaryVipRooms.length})</h3>
             <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(akaryVipRooms.map(item => item.room).join(","))}>نسخ أرقام غرف T- Akary</button></div>
-          <div className="table-wrap"><table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>Stay (nights)</th><th>VIP</th></tr></thead>
-            <tbody>{akaryVipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays ?? "—"}</td><td>{item.vip}</td></tr>)}</tbody></table></div>
+          <div className="table-wrap"><table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>Stay (nights)</th><th>VIP</th><th>Comment</th></tr></thead>
+            <tbody>{akaryVipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays ?? "—"}</td><td>{item.vip}</td><td>{item.comment || "—"}</td></tr>)}</tbody></table></div>
         </div>
       )}
       {!busy && rooms.length > 0 && (
@@ -237,8 +253,8 @@ export default function BriefingSheetPage() {
           <textarea readOnly rows={Math.min(8, Math.max(2, rooms.length))} value={rooms.map(item => item.room).join(", ")} aria-label="أرقام غرف Booking.com" />
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Room</th><th>Arrival</th><th>Departure</th><th>Stay (days)</th></tr></thead>
-              <tbody>{rooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.arrival}</td><td>{item.departure}</td><td>{item.stayDays}</td></tr>)}</tbody>
+              <thead><tr><th>Room</th><th>Arrival</th><th>Departure</th><th>Stay (days)</th><th>Comment</th></tr></thead>
+              <tbody>{rooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.arrival}</td><td>{item.departure}</td><td>{item.stayDays}</td><td>{item.comment || "—"}</td></tr>)}</tbody>
             </table>
           </div>
         </div>
