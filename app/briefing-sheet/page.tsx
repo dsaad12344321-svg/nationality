@@ -61,15 +61,13 @@ function extractBookingRooms(xml: string, targetDate: string): BookingRoom[] {
       const startDay = parseDate(arrival);
       const endDay = parseDate(departure);
       if (startDay != null && endDay != null && endDay >= startDay && target >= startDay && target <= endDay) {
-        const stayDays = endDay - startDay;
-        found.set(room, { room, arrival, departure, stayDays });
+        found.set(room, { room, arrival, departure, stayDays: endDay - startDay });
       }
     }
     Object.values(record).forEach(visit);
   };
   visit(root);
-  const sort = (items: Map<string, VipRoom>) => [...items.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
-  return { included: sort(included), excluded: sort(excluded) };
+  return [...found.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
 }
 
 function extractVipRooms(xml: string): { included: VipRoom[]; excluded: VipRoom[] } {
@@ -147,7 +145,7 @@ export default function BriefingSheetPage() {
         setExcludedVipRooms([...excludedVipFound.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true })));
         if (date) {
           setMessage(sortedBooking.length
-            ? `تم العثور على ${sortedBooking.length} غرفة Booking.com مطابقة `
+            ? `تم العثور على ${sortedBooking.length} غرفة Booking.com مطابقة (دون تطبيق حد مدة الإقامة).`
             : "لا توجد غرف Booking.com مطابقة لهذا التاريخ.");
         } else {
           setMessage(`تم فحص ${inhFile?.name || "inh.xml"} واستخراج ${sortedVip.length} غرفة VIP. أدخل تاريخ الوصول للبحث عن غرف Booking.com.`);
