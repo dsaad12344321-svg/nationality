@@ -96,7 +96,8 @@ function extractVipRooms(xml: string): { included: VipRoom[]; excluded: VipRoom[
     Object.values(record).forEach(visit);
   };
   visit(root);
-  return [...found.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
+  const sort = (items: Map<string, VipRoom>) => [...items.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
+  return { included: sort(included), excluded: sort(excluded) };
 }
 
 export default function BriefingSheetPage() {
