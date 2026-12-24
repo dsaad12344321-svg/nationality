@@ -117,9 +117,39 @@ function extractVipRooms(xml: string): { included: VipRoom[]; excluded: VipRoom[
   return { included: sort(included), excluded: sort(excluded), akary: sort(akary) };
 }
 
+
+type AlertColumns = { room: boolean; guestName: boolean; company: boolean; arrival: boolean; departure: boolean; stayDays: boolean; vip: boolean; comment: boolean; alert: boolean };
+
+function extractRoomAlerts(xml: string): Map<string, string> {
+  const root = createParser().parse(xml);
+  const alerts = new Map<string, string[]>();
+  const visit = (node: unknown) => {
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    if (!node || typeof node !== "object") return;
+    const fields = recordFields(node as Record<string, unknown>);
+    const room = roomValue(fields);
+    const description = valueText(fields.get("DESCRIPTION")).replace(/\s+/g, " ").trim();
+    if (room && description) {
+      const values = alerts.get(room) ?? [];
+      if (!values.includes(description)) values.push(description);
+      alerts.set(room, values);
+    }
+    Object.values(node as Record<string, unknown>).forEach(visit);
+  };
+  visit(root);
+  return new Map([...alerts].map(([room, values]) => [room, values.join(" | ")]));
+}
+
 export default function BriefingSheetPage() {
   const { reservations, getFile } = useFileLibrary();
   const [inhFile, setInhFile] = useState<File | null>(null);
+  const [alertsFile, setAlertsFile] = useState<File | null>(null);
+  const [roomAlerts, setRoomAlerts] = useState<Map<string, string>>(new Map());
+  const [alertsMessage, setAlertsMessage] = useState("لم يتم رفع تقرير التنبيهات بعد.");
+  const [visibleColumns, setVisibleColumns] = useState<AlertColumns>({
+    room: true, guestName: true, company: true, arrival: true, departure: true,
+    stayDays: true, vip: true, comment: true, alert: true,
+  });
   const [rooms, setRooms] = useState<BookingRoom[]>([]);
   const [bookOnlineRooms, setBookOnlineRooms] = useState<BookingRoom[]>([]);
   const [vipRooms, setVipRooms] = useState<VipRoom[]>([]);
@@ -127,6 +157,41 @@ export default function BriefingSheetPage() {
   const [akaryVipRooms, setAkaryVipRooms] = useState<VipRoom[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("ارفع ملف inh.xml لعرض غرف VIP وتقسيم حجوزات BOOKING.COM وBOOK ONLINE تلقائياً.");
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadAlerts = async () => {
+      if (!alertsFile) {
+        setRoomAlerts(new Map());
+        setAlertsMessage("لم يتم رفع تقرير التنبيهات بعد.");
+        return;
+      }
+      try {
+        if (!alertsFile.name.toLowerCase().endsWith(".xml")) throw new Error("تقرير التنبيهات يجب أن يكون بصيغة XML.");
+        const parsed = extractRoomAlerts(await alertsFile.text());
+        if (cancelled) return;
+        setRoomAlerts(parsed);
+        setAlertsMessage(`تم تحميل ${alertsFile.name}: ${parsed.size} غرفة لديها تنبيهات.`);
+      } catch (error) {
+        if (!cancelled) {
+          setRoomAlerts(new Map());
+          setAlertsMessage(error instanceof Error ? error.message : "تعذر قراءة تقرير التنبيهات.");
+        }
+      }
+    };
+    void loadAlerts();
+    return () => { cancelled = true; };
+  }, [alertsFile]);
+
+  const columnOptions: { key: keyof AlertColumns; label: string }[] = [
+    { key: "room", label: "Room" }, { key: "guestName", label: "Guest Name" },
+    { key: "company", label: "Company" }, { key: "arrival", label: "Arrival" },
+    { key: "departure", label: "Departure" }, { key: "stayDays", label: "Stay" },
+    { key: "vip", label: "VIP" }, { key: "comment", label: "Comment" },
+    { key: "alert", label: "Alert" },
+  ];
+  const toggleColumn = (key: keyof AlertColumns) =>
+    setVisibleColumns(current => ({ ...current, [key]: !current[key] }));
 
   useEffect(() => {
     let cancelled = false;
@@ -210,6 +275,22 @@ export default function BriefingSheetPage() {
           </button>
         )}
       </div>
+      <div className="upload">
+        <label htmlFor="briefing-alerts-file">تقرير التنبيهات alerts.xml</label>
+        <input id="briefing-alerts-file" type="file" accept=".xml,application/xml,text/xml"
+          onChange={event => setAlertsFile(event.target.files?.[0] || null)} />
+        {alertsFile && <button type="button" className="add-button" onClick={() => setAlertsFile(null)}>إزالة تقرير التنبيهات</button>}
+        <div className="muted" role="status">{alertsMessage}</div>
+      </div>
+      <div className="towel-results">
+        <h3>إظهار / إخفاء الأعمدة</h3>
+        <div className="upload" style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+          {columnOptions.map(option => <label key={option.key} style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+            <input type="checkbox" checked={visibleColumns[option.key]} onChange={() => toggleColumn(option.key)} />
+            {option.label}
+          </label>)}
+        </div>
+      </div>
       <div role="status" className="notice">{busy ? "جارٍ فحص inh.xml..." : message}</div>
       {!busy && vipRooms.length > 0 && (
         <div className="towel-results">
@@ -218,8 +299,8 @@ export default function BriefingSheetPage() {
             <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(vipRooms.map(item => item.room).join(","))}>نسخ أرقام غرف VIP</button>
           </div>
           <div className="table-wrap">
-            <table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>VIP</th><th>Comment</th></tr></thead>
-              <tbody>{vipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.vip}</td><td>{item.comment || "—"}</td></tr>)}</tbody></table>
+            <table><thead><tr>{visibleColumns.room && <th>Room</th>}{visibleColumns.guestName && <th>Guest Name</th>}{visibleColumns.company && <th>Company</th>}{visibleColumns.arrival && <th>Arrival</th>}{visibleColumns.departure && <th>Departure</th>}{visibleColumns.vip && <th>VIP</th>}{visibleColumns.comment && <th>Comment</th>}{visibleColumns.alert && <th>Alert</th>}</tr></thead>
+              <tbody>{vipRooms.map(item => <tr key={item.room}>{visibleColumns.room && <td>{item.room}</td>}{visibleColumns.guestName && <td>{item.guestName || "—"}</td>}{visibleColumns.company && <td>{item.company || "—"}</td>}{visibleColumns.arrival && <td>{item.arrival || "—"}</td>}{visibleColumns.departure && <td>{item.departure || "—"}</td>}{visibleColumns.vip && <td>{item.vip}</td>}{visibleColumns.comment && <td>{item.comment || "—"}</td>}{visibleColumns.alert && <td>{roomAlerts.get(item.room) || "—"}</td>}</tr>)}</tbody></table>
           </div>
         </div>
       )}
@@ -227,16 +308,16 @@ export default function BriefingSheetPage() {
         <div className="towel-results">
           <div className="section-heading"><h3>غرف VIP المستبعدة (أكثر من 15 ليلة) ({excludedVipRooms.length})</h3>
             <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(excludedVipRooms.map(item => item.room).join(","))}>نسخ أرقام غرف VIP المستبعدة</button></div>
-          <div className="table-wrap"><table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>Stay (nights)</th><th>VIP</th><th>Comment</th></tr></thead>
-            <tbody>{excludedVipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays ?? "—"}</td><td>{item.vip}</td><td>{item.comment || "—"}</td></tr>)}</tbody></table></div>
+          <div className="table-wrap"><table><thead><tr>{visibleColumns.room && <th>Room</th>}{visibleColumns.guestName && <th>Guest Name</th>}{visibleColumns.company && <th>Company</th>}{visibleColumns.arrival && <th>Arrival</th>}{visibleColumns.departure && <th>Departure</th>}{visibleColumns.stayDays && <th>Stay (nights)</th>}{visibleColumns.vip && <th>VIP</th>}{visibleColumns.comment && <th>Comment</th>}{visibleColumns.alert && <th>Alert</th>}</tr></thead>
+            <tbody>{excludedVipRooms.map(item => <tr key={item.room}>{visibleColumns.room && <td>{item.room}</td>}{visibleColumns.guestName && <td>{item.guestName || "—"}</td>}{visibleColumns.company && <td>{item.company || "—"}</td>}{visibleColumns.arrival && <td>{item.arrival || "—"}</td>}{visibleColumns.departure && <td>{item.departure || "—"}</td>}{visibleColumns.stayDays && <td>{item.stayDays ?? "—"}</td>}{visibleColumns.vip && <td>{item.vip}</td>}{visibleColumns.comment && <td>{item.comment || "—"}</td>}{visibleColumns.alert && <td>{roomAlerts.get(item.room) || "—"}</td>}</tr>)}</tbody></table></div>
         </div>
       )}
       {!busy && akaryVipRooms.length > 0 && (
         <div className="towel-results">
           <div className="section-heading"><h3>غرف شركة T- Akary ({akaryVipRooms.length})</h3>
             <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(akaryVipRooms.map(item => item.room).join(","))}>نسخ أرقام غرف T- Akary</button></div>
-          <div className="table-wrap"><table><thead><tr><th>Room</th><th>Guest Name</th><th>Company</th><th>Arrival</th><th>Departure</th><th>Stay (nights)</th><th>VIP</th><th>Comment</th></tr></thead>
-            <tbody>{akaryVipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays ?? "—"}</td><td>{item.vip}</td><td>{item.comment || "—"}</td></tr>)}</tbody></table></div>
+          <div className="table-wrap"><table><thead><tr>{visibleColumns.room && <th>Room</th>}{visibleColumns.guestName && <th>Guest Name</th>}{visibleColumns.company && <th>Company</th>}{visibleColumns.arrival && <th>Arrival</th>}{visibleColumns.departure && <th>Departure</th>}{visibleColumns.stayDays && <th>Stay (nights)</th>}{visibleColumns.vip && <th>VIP</th>}{visibleColumns.comment && <th>Comment</th>}{visibleColumns.alert && <th>Alert</th>}</tr></thead>
+            <tbody>{akaryVipRooms.map(item => <tr key={item.room}>{visibleColumns.room && <td>{item.room}</td>}{visibleColumns.guestName && <td>{item.guestName || "—"}</td>}{visibleColumns.company && <td>{item.company || "—"}</td>}{visibleColumns.arrival && <td>{item.arrival || "—"}</td>}{visibleColumns.departure && <td>{item.departure || "—"}</td>}{visibleColumns.stayDays && <td>{item.stayDays ?? "—"}</td>}{visibleColumns.vip && <td>{item.vip}</td>}{visibleColumns.comment && <td>{item.comment || "—"}</td>}{visibleColumns.alert && <td>{roomAlerts.get(item.room) || "—"}</td>}</tr>)}</tbody></table></div>
         </div>
       )}
       {!busy && bookOnlineRooms.length > 0 && (
@@ -248,8 +329,8 @@ export default function BriefingSheetPage() {
           <textarea readOnly rows={Math.min(8, Math.max(2, bookOnlineRooms.length))} value={bookOnlineRooms.map(item => item.room).join(", ")} aria-label="أرقام غرف BOOK ONLINE" />
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Room</th><th>Arrival</th><th>Departure</th><th>Stay (days)</th><th>Comment</th></tr></thead>
-              <tbody>{bookOnlineRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays}</td><td>{item.comment || "—"}</td></tr>)}</tbody>
+              <thead><tr>{visibleColumns.room && <th>Room</th>}{visibleColumns.arrival && <th>Arrival</th>}{visibleColumns.departure && <th>Departure</th>}{visibleColumns.stayDays && <th>Stay (days)</th>}{visibleColumns.comment && <th>Comment</th>}{visibleColumns.alert && <th>Alert</th>}</tr></thead>
+              <tbody>{bookOnlineRooms.map(item => <tr key={item.room}>{visibleColumns.room && <td>{item.room}</td>}{visibleColumns.arrival && <td>{item.arrival || "—"}</td>}{visibleColumns.departure && <td>{item.departure || "—"}</td>}{visibleColumns.stayDays && <td>{item.stayDays}</td>}{visibleColumns.comment && <td>{item.comment || "—"}</td>}{visibleColumns.alert && <td>{roomAlerts.get(item.room) || "—"}</td>}</tr>)}</tbody>
             </table>
           </div>
         </div>
@@ -263,8 +344,8 @@ export default function BriefingSheetPage() {
           <textarea readOnly rows={Math.min(8, Math.max(2, rooms.length))} value={rooms.map(item => item.room).join(", ")} aria-label="أرقام غرف Booking.com" />
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Room</th><th>Arrival</th><th>Departure</th><th>Stay (days)</th><th>Comment</th></tr></thead>
-              <tbody>{rooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.arrival}</td><td>{item.departure}</td><td>{item.stayDays}</td><td>{item.comment || "—"}</td></tr>)}</tbody>
+              <thead><tr>{visibleColumns.room && <th>Room</th>}{visibleColumns.arrival && <th>Arrival</th>}{visibleColumns.departure && <th>Departure</th>}{visibleColumns.stayDays && <th>Stay (days)</th>}{visibleColumns.comment && <th>Comment</th>}{visibleColumns.alert && <th>Alert</th>}</tr></thead>
+              <tbody>{rooms.map(item => <tr key={item.room}>{visibleColumns.room && <td>{item.room}</td>}{visibleColumns.arrival && <td>{item.arrival}</td>}{visibleColumns.departure && <td>{item.departure}</td>}{visibleColumns.stayDays && <td>{item.stayDays}</td>}{visibleColumns.comment && <td>{item.comment || "—"}</td>}{visibleColumns.alert && <td>{roomAlerts.get(item.room) || "—"}</td>}</tr>)}</tbody>
             </table>
           </div>
         </div>
