@@ -108,7 +108,10 @@ function extractVipRooms(xml: string): { included: VipRoom[]; excluded: VipRoom[
       const comment = extractComments(fields);
       const item = { room, guestName, company, vip, arrival, departure, stayDays, comment };
       if (/^T-\s*Akary$/i.test(company)) akary.set(room, item);
-      else (stayDays != null && stayDays > 15 ? excluded : included).set(room, item);
+      // Booking.com and Book Online rooms are displayed in their dedicated tables, not VIP tables.
+      else if (/T-\s*BOOKING\.COM/i.test(company) || /T-\s*BOOK\s*ONLINE/i.test(company)) {
+        // Intentionally excluded from VIP and long-stay VIP lists.
+      } else (stayDays != null && stayDays > 15 ? excluded : included).set(room, item);
     }
     Object.values(record).forEach(visit);
   };
