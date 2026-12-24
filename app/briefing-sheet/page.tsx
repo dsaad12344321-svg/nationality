@@ -160,6 +160,41 @@ export default function BriefingSheetPage() {
 
   useEffect(() => {
     let cancelled = false;
+    const loadAlerts = async () => {
+      if (!alertsFile) {
+        setRoomAlerts(new Map());
+        setAlertsMessage("لم يتم رفع تقرير التنبيهات بعد.");
+        return;
+      }
+      try {
+        if (!alertsFile.name.toLowerCase().endsWith(".xml")) throw new Error("تقرير التنبيهات يجب أن يكون بصيغة XML.");
+        const parsed = extractRoomAlerts(await alertsFile.text());
+        if (cancelled) return;
+        setRoomAlerts(parsed);
+        setAlertsMessage(`تم تحميل ${alertsFile.name}: ${parsed.size} غرفة لديها تنبيهات.`);
+      } catch (error) {
+        if (!cancelled) {
+          setRoomAlerts(new Map());
+          setAlertsMessage(error instanceof Error ? error.message : "تعذر قراءة تقرير التنبيهات.");
+        }
+      }
+    };
+    void loadAlerts();
+    return () => { cancelled = true; };
+  }, [alertsFile]);
+
+  const columnOptions: { key: keyof AlertColumns; label: string }[] = [
+    { key: "room", label: "Room" }, { key: "guestName", label: "Guest Name" },
+    { key: "company", label: "Company" }, { key: "arrival", label: "Arrival" },
+    { key: "departure", label: "Departure" }, { key: "stayDays", label: "Stay" },
+    { key: "vip", label: "VIP" }, { key: "comment", label: "Comment" },
+    { key: "alert", label: "Alert" },
+  ];
+  const toggleColumn = (key: keyof AlertColumns) =>
+    setVisibleColumns(current => ({ ...current, [key]: !current[key] }));
+
+  useEffect(() => {
+    let cancelled = false;
     const run = async () => {
       setBusy(true);
       setRooms([]);
