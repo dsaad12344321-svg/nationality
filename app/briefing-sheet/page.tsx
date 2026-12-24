@@ -67,7 +67,7 @@ function extractCompanyRooms(xml: string, companyPattern: RegExp): BookingRoom[]
     const record = node as Record<string, unknown>;
     const fields = recordFields(record);
     const room = roomValue(fields);
-    const company = valueText(fields.get("COMPANY_NAME")).replace(/\\s+/g, " ").trim();
+    const company = valueText(fields.get("COMPANY_NAME")).replace(/\s+/g, " ").trim();
     const arrival = valueText(fields.get("ARRIVAL"));
     const departure = valueText(fields.get("DEPARTURE"));
     if (room && companyPattern.test(company)) {
