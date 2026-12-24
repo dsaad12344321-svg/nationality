@@ -58,10 +58,8 @@ function roomValue(fields: Map<string, unknown>) {
   return valueText(fields.get("ROOM") ?? fields.get("ROOM_NO") ?? fields.get("ROOM_NUMBER"));
 }
 
-function extractBookingRooms(xml: string, targetDate: string): BookingRoom[] {
+function extractCompanyRooms(xml: string, companyPattern: RegExp): BookingRoom[] {
   const root = createParser().parse(xml);
-  const target = parseDate(targetDate);
-  if (target == null) throw new Error("تاريخ البحث غير صالح.");
   const found = new Map<string, BookingRoom>();
   const visit = (node: unknown) => {
     if (Array.isArray(node)) { node.forEach(visit); return; }
@@ -72,10 +70,10 @@ function extractBookingRooms(xml: string, targetDate: string): BookingRoom[] {
     const company = valueText(fields.get("COMPANY_NAME")).replace(/\s+/g, " ").trim();
     const arrival = valueText(fields.get("ARRIVAL"));
     const departure = valueText(fields.get("DEPARTURE"));
-    if (room && /T-\s*BOOKING\.COM/i.test(company)) {
+    if (room && companyPattern.test(company)) {
       const startDay = parseDate(arrival);
       const endDay = parseDate(departure);
-      if (startDay != null && endDay != null && endDay >= startDay && target >= startDay && target <= endDay) {
+      if (startDay != null && endDay != null && endDay >= startDay) {
         found.set(room, { room, arrival, departure, stayDays: endDay - startDay, comment: extractComments(fields) });
       }
     }
@@ -121,20 +119,21 @@ function extractVipRooms(xml: string): { included: VipRoom[]; excluded: VipRoom[
 
 export default function BriefingSheetPage() {
   const { reservations, getFile } = useFileLibrary();
-  const [date, setDate] = useState("");
   const [inhFile, setInhFile] = useState<File | null>(null);
   const [rooms, setRooms] = useState<BookingRoom[]>([]);
+  const [bookOnlineRooms, setBookOnlineRooms] = useState<BookingRoom[]>([]);
   const [vipRooms, setVipRooms] = useState<VipRoom[]>([]);
   const [excludedVipRooms, setExcludedVipRooms] = useState<VipRoom[]>([]);
   const [akaryVipRooms, setAkaryVipRooms] = useState<VipRoom[]>([]);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("ارفع ملف inh.xml لعرض غرف VIP، وأدخل تاريخ الوصول لعرض غرف Booking.com المطابقة.");
+  const [message, setMessage] = useState("ارفع ملف inh.xml لعرض غرف VIP وتقسيم حجوزات BOOKING.COM وBOOK ONLINE تلقائياً.");
 
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
       setBusy(true);
       setRooms([]);
+      setBookOnlineRooms([]);
       setVipRooms([]);
       setExcludedVipRooms([]);
       setAkaryVipRooms([]);
@@ -151,6 +150,7 @@ export default function BriefingSheetPage() {
         const excludedVipFound = new Map<string, VipRoom>();
         const akaryVipFound = new Map<string, VipRoom>();
         const bookingResults: BookingRoom[] = [];
+        const bookOnlineResults: BookingRoom[] = [];
         for (const file of xmlFiles) {
           if (!file.name.toLowerCase().endsWith(".xml")) throw new Error("الملف المختار يجب أن يكون بصيغة XML.");
           const xml = await file.text();
@@ -158,23 +158,21 @@ export default function BriefingSheetPage() {
           vipResult.included.forEach(room => vipFound.set(room.room, room));
           vipResult.excluded.forEach(room => excludedVipFound.set(room.room, room));
           vipResult.akary.forEach(room => akaryVipFound.set(room.room, room));
-          if (date) bookingResults.push(...extractBookingRooms(xml, date));
+          bookingResults.push(...extractCompanyRooms(xml, /T-\s*BOOKING\.COM/i));
+          bookOnlineResults.push(...extractCompanyRooms(xml, /T-\s*BOOK\s*ONLINE/i));
         }
         const uniqueBooking = new Map(bookingResults.map(item => [item.room, item]));
         const sortedBooking = [...uniqueBooking.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
+        const uniqueBookOnline = new Map(bookOnlineResults.map(item => [item.room, item]));
+        const sortedBookOnline = [...uniqueBookOnline.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
         const sortedVip = [...vipFound.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
         if (cancelled) return;
         setRooms(sortedBooking);
+        setBookOnlineRooms(sortedBookOnline);
         setVipRooms(sortedVip);
         setExcludedVipRooms([...excludedVipFound.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true })));
         setAkaryVipRooms([...akaryVipFound.values()].sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true })));
-        if (date) {
-          setMessage(sortedBooking.length
-            ? `تم العثور على ${sortedBooking.length} غرفة Booking.com مطابقة (دون تطبيق حد مدة الإقامة).`
-            : "لا توجد غرف Booking.com مطابقة لهذا التاريخ.");
-        } else {
-          setMessage(`تم فحص ${inhFile?.name || "inh.xml"} واستخراج ${sortedVip.length} غرفة VIP. أدخل تاريخ الوصول للبحث عن غرف Booking.com.`);
-        }
+        setMessage(`تم فحص ${inhFile?.name || "inh.xml"} تلقائياً: ${sortedVip.length} غرفة VIP، و${sortedBooking.length} غرفة BOOKING.COM، و${sortedBookOnline.length} غرفة BOOK ONLINE.`);
       } catch (error) {
         if (!cancelled) setMessage(error instanceof Error ? error.message : "تعذر قراءة inh.xml.");
       } finally {
@@ -183,7 +181,7 @@ export default function BriefingSheetPage() {
     };
     void run();
     return () => { cancelled = true; };
-  }, [date, inhFile, reservations.entries, getFile]);
+  }, [inhFile, reservations.entries, getFile]);
 
   return (
     <section className="panel">
@@ -199,6 +197,7 @@ export default function BriefingSheetPage() {
             const file = event.target.files?.[0] || null;
             setInhFile(file);
             setRooms([]);
+            setBookOnlineRooms([]);
             setVipRooms([]);
             setExcludedVipRooms([]);
             setAkaryVipRooms([]);
@@ -206,14 +205,10 @@ export default function BriefingSheetPage() {
           }}
         />
         {inhFile && (
-          <button type="button" className="add-button" onClick={() => { setInhFile(null); setRooms([]); setVipRooms([]); setExcludedVipRooms([]); setAkaryVipRooms([]); setMessage("تمت إزالة الملف المرفوع. سيُستخدم ملف مجلد الحجوزات المرتبط إن وُجد."); }}>
+          <button type="button" className="add-button" onClick={() => { setInhFile(null); setRooms([]); setBookOnlineRooms([]); setVipRooms([]); setExcludedVipRooms([]); setAkaryVipRooms([]); setMessage("تمت إزالة الملف المرفوع. سيُستخدم ملف مجلد الحجوزات المرتبط إن وُجد."); }}>
             إزالة الملف
           </button>
         )}
-      </div>
-      <div className="upload">
-        <label htmlFor="briefing-arrival-date">تاريخ الوصول (للبحث عن Booking.com)</label>
-        <input id="briefing-arrival-date" type="date" value={date} onChange={event => setDate(event.target.value)} />
       </div>
       <div role="status" className="notice">{busy ? "جارٍ فحص inh.xml..." : message}</div>
       {!busy && vipRooms.length > 0 && (
@@ -244,10 +239,25 @@ export default function BriefingSheetPage() {
             <tbody>{akaryVipRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.guestName || "—"}</td><td>{item.company || "—"}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays ?? "—"}</td><td>{item.vip}</td><td>{item.comment || "—"}</td></tr>)}</tbody></table></div>
         </div>
       )}
+      {!busy && bookOnlineRooms.length > 0 && (
+        <div className="towel-results">
+          <div className="section-heading">
+            <h3>BOOK ONLINE ({bookOnlineRooms.length})</h3>
+            <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(bookOnlineRooms.map(item => item.room).join(","))}>نسخ أرقام غرف BOOK ONLINE</button>
+          </div>
+          <textarea readOnly rows={Math.min(8, Math.max(2, bookOnlineRooms.length))} value={bookOnlineRooms.map(item => item.room).join(", ")} aria-label="أرقام غرف BOOK ONLINE" />
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Room</th><th>Arrival</th><th>Departure</th><th>Stay (days)</th><th>Comment</th></tr></thead>
+              <tbody>{bookOnlineRooms.map(item => <tr key={item.room}><td>{item.room}</td><td>{item.arrival || "—"}</td><td>{item.departure || "—"}</td><td>{item.stayDays}</td><td>{item.comment || "—"}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
       {!busy && rooms.length > 0 && (
         <div className="towel-results">
           <div className="section-heading">
-            <h3>الغرف المطابقة ({rooms.length})</h3>
+            <h3>BOOKING.COM ({rooms.length})</h3>
             <button type="button" className="add-button" onClick={() => void navigator.clipboard.writeText(rooms.map(item => item.room).join(","))}>نسخ أرقام الغرف</button>
           </div>
           <textarea readOnly rows={Math.min(8, Math.max(2, rooms.length))} value={rooms.map(item => item.room).join(", ")} aria-label="أرقام غرف Booking.com" />
