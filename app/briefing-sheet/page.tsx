@@ -128,7 +128,7 @@ function extractRoomAlerts(xml: string): Map<string, string> {
     if (!node || typeof node !== "object") return;
     const fields = recordFields(node as Record<string, unknown>);
     const room = roomValue(fields);
-    const description = valueText(fields.get("DESCRIPTION")).replace(/\\s+/g, " ").trim();
+    const description = valueText(fields.get("DESCRIPTION")).replace(/\s+/g, " ").trim();
     if (room && description) {
       const values = alerts.get(room) ?? [];
       if (!values.includes(description)) values.push(description);
