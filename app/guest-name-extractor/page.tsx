@@ -2251,8 +2251,8 @@ export default function GuestNameExtractorPage() {
     }
     const matches = selected.pages.flatMap((text, index) => {
       if (!matchesSearchText(text, term)) return [];
-      const lines = text.split(/\\r?\\n/).map((line) => line.trim()).filter(Boolean);
-      const excerpt = lines.find((line) => matchesSearchText(line, term)) || text.replace(/\\s+/g, " ").slice(0, 220);
+      const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const excerpt = lines.find((line) => matchesSearchText(line, term)) || text.replace(/\s+/g, " ").slice(0, 220);
       return [{ page: index + 1, excerpt: excerpt.slice(0, 220) }];
     });
     setPdfSearchMatches(matches);
@@ -3554,13 +3554,6 @@ export default function GuestNameExtractorPage() {
               صفحة {match.page}: {match.excerpt}
             </button>)}
           </div>}
-        </div>}
-          <label htmlFor="pdf-page">الصفحة الحالية:</label>
-          <select id="pdf-page" value={currentPage} onChange={(event) => setCurrentPage(Number(event.target.value))}
-            style={{ minHeight: 38, border: "1px solid #cbd6e2", borderRadius: 8, padding: "4px 10px" }}>
-            {selected.pages.map((_page, index) => <option key={index} value={index + 1}>صفحة {index + 1}</option>)}
-          </select>
-          <span className="muted">من {selected.pages.length}</span>
         </div>}
         {selected.extension === "msg" ? (
           <div style={{ border: "1px solid #c8d2df", borderRadius: 8, overflow: "hidden", background: "#fff", color: "#253247", direction: "ltr", textAlign: "left" }}>
