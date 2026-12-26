@@ -23,6 +23,12 @@ function normalizeFixedChargeDate(value: string): string {
   if (!input) return "";
   const iso = input.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
   if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+  const shortYear = input.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})$/);
+  if (shortYear) {
+    const year = Number(shortYear[3]);
+    const fullYear = year <= 69 ? 2000 + year : 1900 + year;
+    return `${fullYear}-${shortYear[2].padStart(2, "0")}-${shortYear[1].padStart(2, "0")}`;
+  }
   const local = input.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
   if (local) return `${local[3]}-${local[2].padStart(2, "0")}-${local[1].padStart(2, "0")}`;
   const parsed = new Date(input);
