@@ -2000,6 +2000,7 @@ export default function GuestNameExtractorPage() {
   const [nativeFolderPath, setNativeFolderPath] = useState("");
   const [isDesktop, setIsDesktop] = useState(false);
   const [selected, setSelected] = useState<SearchResult | null>(null);
+  const externalPdfPreviewUrlsRef = useRef<string[]>([]);
   const [showCapitalizer, setShowCapitalizer] = useState(false);
   const [capitalizerText, setCapitalizerText] = useState("");
   const [capitalizerPosition, setCapitalizerPosition] = useState({ x: 24, y: 110 });
@@ -2123,6 +2124,10 @@ export default function GuestNameExtractorPage() {
     ? URL.createObjectURL(new Blob([selected.file], { type: getPreviewMimeType(selected.extension) }))
     : "", [selected]);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+  useEffect(() => () => {
+    externalPdfPreviewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    externalPdfPreviewUrlsRef.current = [];
+  }, []);
 
   const results = useMemo<SearchResult[]>(() => {
     const q = normalize(query);
@@ -2445,6 +2450,14 @@ export default function GuestNameExtractorPage() {
 
   function openPreviewWithCapitalizer(item: SearchResult) {
     setShowCapitalizer(true);
+    // Open PDF files in the browser's native PDF viewer in a new tab.
+    // Keep the Blob URL alive until this page is unloaded so the viewer can
+    // lazily load every page and retain its built-in search/print controls.
+    if (item.extension.toLowerCase() === "pdf") {
+      const externalUrl = URL.createObjectURL(item.file);
+      externalPdfPreviewUrlsRef.current.push(externalUrl);
+      window.open(externalUrl, "_blank");
+    }
     openPreview(item);
   }
 
