@@ -18,6 +18,23 @@ const ADDITION_STORAGE_KEY = "nationality-report-additions-v1";
 const ACTIVE_TOOL_STORAGE_KEY = "nationality-report-active-tool-v1";
 const COUNTRIES = [["ES","إسبانيا"],["DE","ألمانيا"],["GB","بريطانيا"],["US","الولايات المتحدة"],["UA","أوكرانيا"],["RU","روسيا"],["BE","بلجيكا"],["PL","بولندا"],["CN","الصين"],["FR","فرنسا"],["IT","إيطاليا"],["IN","الهند"],["JP","اليابان"],["HR","كرواتيا"],["PK","باكستان"],["IR","إيران"],["IL","إسرائيل"],["SA","السعودية"],["IQ","العراق"],["LY","ليبيا"],["SD","السودان"],["PS","فلسطين"],["JO","الأردن"],["MA","المغرب"],["DZ","الجزائر"],["TN","تونس"],["MR","موريتانيا"],["BH","البحرين"],["EG","مصر"],["AE","الإمارات"],["KW","الكويت"],["QA","قطر"],["OM","عُمان"],["YE","اليمن"],["SY","سوريا"],["LB","لبنان"],["NL","هولندا"],["AT","النمسا"],["CH","سويسرا"],["SE","السويد"],["NO","النرويج"],["DK","الدنمارك"],["FI","فنلندا"],["CZ","التشيك"],["SK","سلوفاكيا"],["HU","المجر"],["RO","رومانيا"],["BG","بلغاريا"],["GR","اليونان"],["TR","تركيا"],["CA","كندا"],["AU","أستراليا"],["BR","البرازيل"],["MX","المكسيك"],["ZA","جنوب أفريقيا"]] as const;
 
+function normalizeFixedChargeDate(value: string): string {
+  const input = String(value || "").trim();
+  if (!input) return "";
+  const iso = input.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
+  const shortYear = input.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})$/);
+  if (shortYear) {
+    const year = Number(shortYear[3]);
+    const fullYear = year <= 69 ? 2000 + year : 1900 + year;
+    return `${fullYear}-${shortYear[2].padStart(2, "0")}-${shortYear[1].padStart(2, "0")}`;
+  }
+  const local = input.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  if (local) return `${local[3]}-${local[2].padStart(2, "0")}-${local[1].padStart(2, "0")}`;
+  const parsed = new Date(input);
+  return Number.isNaN(parsed.getTime()) ? "" : `${parsed.getFullYear()}-${String(parsed.getMonth()+1).padStart(2,"0")}-${String(parsed.getDate()).padStart(2,"0")}`;
+}
+
 async function prepareXmlUpload(file: File): Promise<{ file: File; compressed: boolean }> {
   if (!file.name.toLowerCase().endsWith(".xml")) return { file, compressed: false };
   if (typeof CompressionStream === "undefined") {
@@ -88,6 +105,7 @@ export default function Home() {
   const [fixedChargeRows, setFixedChargeRows] = useState<{ room: string; guestName: string; code: string; description: string; price: string; quantity: string; frequency: string; beginDate: string; endDate: string }[]>([]);
   const [fixedChargeBusy, setFixedChargeBusy] = useState(false);
   const [fixedChargeMessage, setFixedChargeMessage] = useState("");
+  const [fixedChargeBeginDate, setFixedChargeBeginDate] = useState("");
   const [rcResFile, setRcResFile] = useState<File | null>(null);
   const [rcPdfFiles, setRcPdfFiles] = useState<File[]>([]);
   const [rcMissingRooms, setRcMissingRooms] = useState<string[]>([]);
@@ -613,7 +631,7 @@ export default function Home() {
 
   function downloadFixedChargesCsv() {
     const headers = ["Room", "Guest Name", "Transaction Code", "Description", "Price", "EUR", "Quantity", "Frequency", "Begin Date", "End Date", "Total"];
-    const values = fixedChargeRows.map((row) => [row.room, row.guestName, row.code, row.description, row.price, toEuro(row.price), row.quantity, row.frequency, row.beginDate, row.endDate, fixedChargeTotal(row)]);
+    const values = fixedChargeRows.filter((row) => !fixedChargeBeginDate || normalizeFixedChargeDate(row.beginDate) === fixedChargeBeginDate).map((row) => [row.room, row.guestName, row.code, row.description, row.price, toEuro(row.price), row.quantity, row.frequency, row.beginDate, row.endDate, fixedChargeTotal(row)]);
     const csvCell = (value: string) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
     const csv = "\uFEFF" + [headers, ...values].map((line) => line.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
@@ -1318,19 +1336,28 @@ export default function Home() {
               <input id="fixed-charge-file" type="file" accept=".xml,.pdf,text/xml,application/xml,application/pdf" onChange={(e) => { setFixedChargeFile(e.target.files?.[0] ?? null); setFixedChargeRows([]); setFixedChargeMessage(""); }} />
               {fixedChargeFile && <div className="filename">تم الاختيار: {fixedChargeFile.name}</div>}
             </div>
+            <div className="upload">
+              <label htmlFor="fixed-charge-begin-date">تصفية حسب Begin Date (اختياري)</label>
+              <input id="fixed-charge-begin-date" type="date" value={fixedChargeBeginDate} onChange={(e) => setFixedChargeBeginDate(e.target.value)} />
+              <p className="saved-hint">اختر تاريخًا لعرض السجلات التي يطابق فيها Begin Date هذا التاريخ فقط. اتركه فارغًا لعرض جميع النتائج.</p>
+            </div>
             <button className="button" onClick={detectFixedCharges} disabled={fixedChargeBusy || !fixedChargeFile}>{fixedChargeBusy ? "جارٍ الفحص..." : "استخراج جميع Fixed Charges"}</button>
             {fixedChargeMessage && <div role="status" className="notice">{fixedChargeMessage}</div>}
-            {fixedChargeRows.length > 0 && (
+            {(() => {
+              const filteredFixedChargeRows = fixedChargeBeginDate
+                ? fixedChargeRows.filter((row) => normalizeFixedChargeDate(row.beginDate) === fixedChargeBeginDate)
+                : fixedChargeRows;
+              return filteredFixedChargeRows.length > 0 ? (
               <div className="towel-results">
                 <div className="section-heading">
-                  <h3>الغرف التي لديها Fixed Charges ({new Set(fixedChargeRows.map((row) => row.room)).size})</h3>
+                  <h3>الغرف التي لديها Fixed Charges ({new Set(filteredFixedChargeRows.map((row) => row.room)).size})</h3>
                   <button type="button" className="add-button" onClick={downloadFixedChargesCsv}>تنزيل CSV لفتحه في Excel</button>
                 </div>
                 <div dir="ltr" style={{ direction: "ltr", textAlign: "left" }}>
-                  {[...new Map(fixedChargeRows.map((row) => [row.code, { code: row.code, description: row.description }])).values()]
+                  {[...new Map(filteredFixedChargeRows.map((row) => [row.code, { code: row.code, description: row.description }])).values()]
                     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
                     .map((group) => {
-                      const codeRows = fixedChargeRows.filter((row) => row.code === group.code);
+                      const codeRows = filteredFixedChargeRows.filter((row) => row.code === group.code);
                       return (
                         <section key={group.code} style={{ borderTop: "2px solid #888", paddingTop: 12, marginTop: 16 }}>
                           <h3 style={{ direction: "ltr", textAlign: "left", marginBottom: 10 }}>
@@ -1350,7 +1377,8 @@ export default function Home() {
                     })}
                 </div>
               </div>
-            )}
+              ) : fixedChargeRows.length > 0 ? <p className="empty-exclusions">لا توجد غرف لديها Fixed Charges بتاريخ Begin Date المحدد.</p> : null;
+            })()}
           </div>
         </section>
       )}
