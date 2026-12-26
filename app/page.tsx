@@ -1339,19 +1339,19 @@ export default function Home() {
             {fixedChargeMessage && <div role="status" className="notice">{fixedChargeMessage}</div>}
             {(() => {
               const filteredFixedChargeRows = fixedChargeBeginDate
-                ? fixedChargeRows.filter((row) => normalizeFixedChargeDate(row.beginDate) === fixedChargeBeginDate)
-                : fixedChargeRows;
+                ? filteredFixedChargeRows.filter((row) => normalizeFixedChargeDate(row.beginDate) === fixedChargeBeginDate)
+                : filteredFixedChargeRows;
               return filteredFixedChargeRows.length > 0 ? (
               <div className="towel-results">
                 <div className="section-heading">
-                  <h3>الغرف التي لديها Fixed Charges ({new Set(fixedChargeRows.map((row) => row.room)).size})</h3>
+                  <h3>الغرف التي لديها Fixed Charges ({new Set(filteredFixedChargeRows.map((row) => row.room)).size})</h3>
                   <button type="button" className="add-button" onClick={downloadFixedChargesCsv}>تنزيل CSV لفتحه في Excel</button>
                 </div>
                 <div dir="ltr" style={{ direction: "ltr", textAlign: "left" }}>
-                  {[...new Map(fixedChargeRows.map((row) => [row.code, { code: row.code, description: row.description }])).values()]
+                  {[...new Map(filteredFixedChargeRows.map((row) => [row.code, { code: row.code, description: row.description }])).values()]
                     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
                     .map((group) => {
-                      const codeRows = fixedChargeRows.filter((row) => row.code === group.code);
+                      const codeRows = filteredFixedChargeRows.filter((row) => row.code === group.code);
                       return (
                         <section key={group.code} style={{ borderTop: "2px solid #888", paddingTop: 12, marginTop: 16 }}>
                           <h3 style={{ direction: "ltr", textAlign: "left", marginBottom: 10 }}>
