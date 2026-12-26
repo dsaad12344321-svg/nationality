@@ -2047,6 +2047,10 @@ export default function GuestNameExtractorPage() {
     }
   }, [autoOpenMtsVoucher, selected, msgPreview]);
   const [currentPage, setCurrentPage] = useState(1);
+  const [pdfSearchOpen, setPdfSearchOpen] = useState(false);
+  const [pdfSearchQuery, setPdfSearchQuery] = useState("");
+  const [pdfSearchMatches, setPdfSearchMatches] = useState<AttachmentSearchMatch[]>([]);
+  const [pdfSearchStatus, setPdfSearchStatus] = useState("");
   const [restoreComplete, setRestoreComplete] = useState(false);
   const [storageMessage, setStorageMessage] = useState("جارٍ استعادة المجلد المحفوظ...");
   const [arrivals, setArrivals] = useState<ArrivalRecord[]>([]);
@@ -2237,6 +2241,29 @@ export default function GuestNameExtractorPage() {
   // MSG files are email messages, not paginated documents. Always parse their
   // primary email body (pages[0]); currentPage may retain a page number from a
   // previously opened PDF or point to an indexed PDF attachment.
+  const searchSelectedPdf = () => {
+    if (!selected || selected.extension.toLowerCase() !== "pdf") return;
+    const term = pdfSearchQuery.trim();
+    if (!term) {
+      setPdfSearchMatches([]);
+      setPdfSearchStatus("اكتب الاسم أو جزءاً منه للبحث داخل ملف PDF.");
+      return;
+    }
+    const matches = selected.pages.flatMap((text, index) => {
+      if (!matchesSearchText(text, term)) return [];
+      const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const excerpt = lines.find((line) => matchesSearchText(line, term)) || text.replace(/\s+/g, " ").slice(0, 220);
+      return [{ page: index + 1, excerpt: excerpt.slice(0, 220) }];
+    });
+    setPdfSearchMatches(matches);
+    if (matches.length) {
+      setCurrentPage(matches[0].page);
+      setPdfSearchStatus(`تم العثور على ${matches.length} صفحة مطابقة. اختر النتيجة للانتقال إلى صفحتها.`);
+    } else {
+      setPdfSearchStatus("لم يتم العثور على الاسم داخل النص المستخرج من ملف PDF. إذا كان الملف ممسوحاً ضوئياً فقد يحتاج إلى OCR.");
+    }
+  };
+
   const pageText = selected
     ? selected.extension.toLowerCase() === "msg"
       ? selected.pages[0] || ""
@@ -2427,6 +2454,10 @@ export default function GuestNameExtractorPage() {
     if (!selected) previewReturnScrollYRef.current = window.scrollY;
     setSelected(item);
     setCurrentPage(item.matchedPages[0] || 1);
+    setPdfSearchOpen(false);
+    setPdfSearchQuery("");
+    setPdfSearchMatches([]);
+    setPdfSearchStatus("");
     setMsgPreview(null);
     setMsgPreviewError("");
     setActiveAttachment(null);
@@ -3496,13 +3527,33 @@ export default function GuestNameExtractorPage() {
             <button type="button" className="add-button" onClick={closeDocumentPreview}>إغلاق المعاينة</button>
           </div>
         </div>
-        {selected.extension === "pdf" && <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "12px 0" }}>
-          <label htmlFor="pdf-page">الصفحة الحالية:</label>
-          <select id="pdf-page" value={currentPage} onChange={(event) => setCurrentPage(Number(event.target.value))}
-            style={{ minHeight: 38, border: "1px solid #cbd6e2", borderRadius: 8, padding: "4px 10px" }}>
-            {selected.pages.map((_page, index) => <option key={index} value={index + 1}>صفحة {index + 1}</option>)}
-          </select>
-          <span className="muted">من {selected.pages.length}</span>
+        {selected.extension === "pdf" && <div style={{ display: "grid", gap: 10, margin: "12px 0" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <button type="button" className="add-button" onClick={() => { setPdfSearchOpen((open) => !open); setPdfSearchStatus(""); }} aria-label="فتح البحث داخل ملف PDF" title="بحث داخل ملف PDF"
+              style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, minWidth: 42, minHeight: 40, fontSize: 20 }}>
+              🔍 <span style={{ fontSize: 13 }}>بحث داخل PDF</span>
+            </button>
+            <label htmlFor="pdf-page">الصفحة الحالية:</label>
+            <select id="pdf-page" value={currentPage} onChange={(event) => setCurrentPage(Number(event.target.value))}
+              style={{ minHeight: 38, border: "1px solid #cbd6e2", borderRadius: 8, padding: "4px 10px" }}>
+              {selected.pages.map((_page, index) => <option key={index} value={index + 1}>صفحة {index + 1}</option>)}
+            </select>
+            <span className="muted">من {selected.pages.length}</span>
+          </div>
+          {pdfSearchOpen && <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8, direction: "rtl" }}>
+            <input value={pdfSearchQuery} onChange={(event) => setPdfSearchQuery(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") searchSelectedPdf(); }}
+              placeholder="اكتب اسم النزيل أو جزءاً من الاسم..." aria-label="البحث عن اسم داخل ملف PDF"
+              style={{ width: "100%", minHeight: 42, boxSizing: "border-box", border: "1px solid #cbd6e2", borderRadius: 8, padding: "8px 12px", font: "inherit" }} />
+            <button type="button" className="add-button" onClick={searchSelectedPdf}>بحث 🔍</button>
+          </div>}
+          {pdfSearchStatus && <p role="status" style={{ margin: 0, color: "#526174", direction: "rtl" }}>{pdfSearchStatus}</p>}
+          {pdfSearchMatches.length > 0 && <div style={{ display: "grid", gap: 7, direction: "rtl" }}>
+            {pdfSearchMatches.map((match) => <button key={match.page} type="button" className="add-button"
+              onClick={() => setCurrentPage(match.page)} style={{ textAlign: "right", whiteSpace: "normal", borderColor: currentPage === match.page ? "#2563eb" : undefined }}>
+              صفحة {match.page}: {match.excerpt}
+            </button>)}
+          </div>}
         </div>}
         {selected.extension === "msg" ? (
           <div style={{ border: "1px solid #c8d2df", borderRadius: 8, overflow: "hidden", background: "#fff", color: "#253247", direction: "ltr", textAlign: "left" }}>
