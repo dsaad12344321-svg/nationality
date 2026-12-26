@@ -1339,8 +1339,8 @@ export default function Home() {
             {fixedChargeMessage && <div role="status" className="notice">{fixedChargeMessage}</div>}
             {(() => {
               const filteredFixedChargeRows = fixedChargeBeginDate
-                ? filteredFixedChargeRows.filter((row) => normalizeFixedChargeDate(row.beginDate) === fixedChargeBeginDate)
-                : filteredFixedChargeRows;
+                ? fixedChargeRows.filter((row) => normalizeFixedChargeDate(row.beginDate) === fixedChargeBeginDate)
+                : fixedChargeRows;
               return filteredFixedChargeRows.length > 0 ? (
               <div className="towel-results">
                 <div className="section-heading">
