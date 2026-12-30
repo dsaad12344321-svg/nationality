@@ -96,6 +96,7 @@ export default function Home() {
   const [profileSelectedCompanies, setProfileSelectedCompanies] = useState<string[]>([]);
   const [profileVisibleColumns, setProfileVisibleColumns] = useState<string[]>(["room","adults","children","expected","found","difference","company","arrival","departure","names"]);
   const [euroRate, setEuroRate] = useState("");
+  const [dollarRate, setDollarRate] = useState("");
   const [journalFile, setJournalFile] = useState<File | null>(null);
   const [journalRows, setJournalRows] = useState<{ code: string; description: string; room: string; guestName: string; debit: string; credit: string; date: string; time: string }[]>([]);
   const [journalSummary, setJournalSummary] = useState<{ code: string; description: string; count: number }[]>([]);
@@ -516,6 +517,13 @@ export default function Home() {
     return (egp / rate).toFixed(2);
   }
 
+  function toDollar(amount: string) {
+    const rate = Number(dollarRate);
+    const egp = Number(String(amount ?? "").replace(/,/g, "").trim());
+    if (!Number.isFinite(rate) || rate <= 0 || !Number.isFinite(egp)) return "";
+    return (egp / rate).toFixed(2);
+  }
+
   function dateDifferenceDays(beginDate: string, endDate: string) {
     const parseDate = (value: string) => {
       const text = String(value ?? "").trim();
@@ -550,8 +558,16 @@ export default function Home() {
     return (days * euro).toFixed(2);
   }
 
+  function fixedChargeDollarTotal(row: { beginDate: string; endDate: string; price: string }) {
+    const days = dateDifferenceDays(row.beginDate, row.endDate);
+    const dollars = Number(toDollar(row.price));
+    if (days === null || !Number.isFinite(dollars)) return "";
+    return (days * dollars).toFixed(2);
+  }
+
   async function detectJournal() {
     if (!Number.isFinite(Number(euroRate)) || Number(euroRate) <= 0) { setJournalMessage("من فضلك أدخل سعر اليورو بالجنيه المصري بشكل صحيح أولاً."); return; }
+    if (!Number.isFinite(Number(dollarRate)) || Number(dollarRate) <= 0) { setJournalMessage("من فضلك أدخل سعر الدولار بالجنيه المصري بشكل صحيح أولاً."); return; }
     if (!journalFile) { setJournalMessage("من فضلك اختر تقرير Journal by Cashier and Transaction Code أولاً."); return; }
     if (!/\.(xml|pdf)$/i.test(journalFile.name)) { setJournalMessage("يجب أن يكون الملف بصيغة XML أو PDF."); return; }
     setJournalBusy(true);
@@ -600,6 +616,7 @@ export default function Home() {
 
   async function detectFixedCharges() {
     if (!Number.isFinite(Number(euroRate)) || Number(euroRate) <= 0) { setFixedChargeMessage("من فضلك أدخل سعر اليورو بالجنيه المصري بشكل صحيح أولاً."); return; }
+    if (!Number.isFinite(Number(dollarRate)) || Number(dollarRate) <= 0) { setFixedChargeMessage("من فضلك أدخل سعر الدولار بالجنيه المصري بشكل صحيح أولاً."); return; }
     if (!fixedChargeFile) { setFixedChargeMessage("من فضلك اختر تقرير الوصول RES_DETAIL أولاً."); return; }
     if (!/\.(xml|pdf)$/i.test(fixedChargeFile.name)) { setFixedChargeMessage("يجب أن يكون الملف بصيغة XML أو PDF."); return; }
     setFixedChargeBusy(true);
@@ -630,8 +647,8 @@ export default function Home() {
   }
 
   function downloadFixedChargesCsv() {
-    const headers = ["Room", "Guest Name", "Transaction Code", "Description", "Price", "EUR", "Quantity", "Frequency", "Begin Date", "End Date", "Total"];
-    const values = fixedChargeRows.filter((row) => !fixedChargeBeginDate || normalizeFixedChargeDate(row.beginDate) === fixedChargeBeginDate).map((row) => [row.room, row.guestName, row.code, row.description, row.price, toEuro(row.price), row.quantity, row.frequency, row.beginDate, row.endDate, fixedChargeTotal(row)]);
+    const headers = ["Room", "Guest Name", "Transaction Code", "Description", "Price", "EUR", "Quantity", "Frequency", "Begin Date", "End Date", "Total (€)", "Total ($)"];
+    const values = fixedChargeRows.filter((row) => !fixedChargeBeginDate || normalizeFixedChargeDate(row.beginDate) === fixedChargeBeginDate).map((row) => [row.room, row.guestName, row.code, row.description, row.price, toEuro(row.price), row.quantity, row.frequency, row.beginDate, row.endDate, fixedChargeTotal(row), fixedChargeDollarTotal(row)]);
     const csvCell = (value: string) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
     const csv = "\uFEFF" + [headers, ...values].map((line) => line.map(csvCell).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
@@ -1278,7 +1295,12 @@ export default function Home() {
           <div className="upload">
             <label htmlFor="euro-rate">سعر اليورو الحالي بالجنيه المصري (1 EUR = EGP)</label>
             <input id="euro-rate" type="number" min="0.01" step="0.01" placeholder="مثال: 55.00" value={euroRate} onChange={(e) => setEuroRate(e.target.value)} />
-            <p className="saved-hint">سيتم حساب قيمة EUR بقسمة المبلغ بالجنيه المصري على سعر اليورو المدخل. يُستخدم السعر في تقرير Journal وكذلك 1012 Fixed Charges.</p>
+            <p className="saved-hint">سيتم حساب قيمة EUR بقسمة المبلغ بالجنيه المصري على سعر اليورو المدخل. يُستخدم السعر في تقرير Journal وكذلك Fixed Charges.</p>
+          </div>
+          <div className="upload">
+            <label htmlFor="dollar-rate">سعر الدولار الحالي بالجنيه المصري (1 USD = EGP)</label>
+            <input id="dollar-rate" type="number" min="0.01" step="0.01" placeholder="مثال: 50.00" value={dollarRate} onChange={(e) => setDollarRate(e.target.value)} />
+            <p className="saved-hint">سيُستخدم سعر الدولار لحساب إجمالي رسوم Fixed Charges بالدولار.</p>
           </div>
           <div className="upload">
             <label htmlFor="journal-file">تقرير Journal by Cashier and Transaction Code</label>
@@ -1366,9 +1388,9 @@ export default function Home() {
                           <textarea readOnly value={[...new Set(codeRows.map((row) => row.room))].join(",")} rows={2} aria-label={`Room numbers for Fixed Charges code ${group.code}`} />
                           <div className="table-wrap">
                             <table dir="ltr" style={{ direction: "ltr", textAlign: "left" }}>
-                              <thead><tr><th>Room</th><th>Guest Name</th><th>Code</th><th>Description</th><th>Price</th><th>EUR</th><th>Frequency</th><th>Begin Date</th><th>End Date</th><th>Total</th></tr></thead>
+                              <thead><tr><th>Room</th><th>Guest Name</th><th>Code</th><th>Description</th><th>Price</th><th>EUR</th><th>Frequency</th><th>Begin Date</th><th>End Date</th><th>Total (€)</th><th>Total ($)</th></tr></thead>
                               <tbody>{codeRows.map((row, index) => <tr key={row.room + "-" + row.code + "-" + index}>
-                                <td>{row.room}</td><td>{row.guestName}</td><td>{row.code}</td><td>{row.description}</td><td>{row.price}</td><td>{toEuro(row.price)}</td><td>{row.frequency}</td><td>{row.beginDate}</td><td>{row.endDate}</td><td>{fixedChargeTotal(row)}</td>
+                                <td>{row.room}</td><td>{row.guestName}</td><td>{row.code}</td><td>{row.description}</td><td>{row.price}</td><td>{toEuro(row.price)}</td><td>{row.frequency}</td><td>{row.beginDate}</td><td>{row.endDate}</td><td>{fixedChargeTotal(row)}</td><td>{fixedChargeDollarTotal(row)}</td>
                               </tr>)}</tbody>
                             </table>
                           </div>
